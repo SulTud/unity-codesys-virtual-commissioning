@@ -3,7 +3,7 @@ using UnityEngine;
 public interface IMachineIO
 {
      // Read from PLC (PLC outputs, Unity only reads)
-    bool Running { get; }
+    bool MotorOn { get; }
     bool GreenLamp { get; }
     bool YellowLamp { get; }
     bool RedLamp { get; }
@@ -13,4 +13,5 @@ public interface IMachineIO
     void SetStartButton(bool pressed);
     void SetStopButton(bool pressed);
     void SetEStop(bool pressed);
+    void SetResetButton(bool pressed);
 }

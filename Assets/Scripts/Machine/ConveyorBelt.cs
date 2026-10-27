@@ -19,7 +19,7 @@ public class ConveyorBelt : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (!io.Running) return;
+        if (!io.MotorOn) return;
 
         Vector3 step = transform.right * speed * Time.fixedDeltaTime;
         rb.position -= step;
