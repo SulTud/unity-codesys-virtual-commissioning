@@ -114,3 +114,15 @@ opcua-credentials.json.meta
 **/pki/
 *.pfx
 *.key
+
+# NuGetForUnity: only Assets/packages.config is committed, DLLs are restored on project open
+/[Aa]ssets/[Pp]ackages/
+/[Aa]ssets/[Pp]ackages.meta
+
+# CODESYS: keep ConveyorPLC.project and the Symbol Configuration export; ignore user options, lock and build files
+/plc/*.opt
+/plc/*.~u
+/plc/*.precompilecache
+/plc/*.bootinfo
+/plc/*.bootinfo_guids
+/plc/*.compileinfo
