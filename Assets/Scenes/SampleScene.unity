@@ -275,6 +275,7 @@ GameObject:
   m_Component:
   - component: {fileID: 247809677}
   - component: {fileID: 247809676}
+  - component: {fileID: 247809678}
   m_Layer: 0
   m_Name: MachineIO
   m_TagString: Untagged
@@ -309,6 +310,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &247809678
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 247809675}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 811391b72f10885418cdf406603cce66, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ConveyorTwin.OpcUa::OpcUaMachineIO
+  endpointUrl: opc.tcp://127.0.0.1:4840
+  nodeIdPrefix: ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.
+  publishingIntervalMs: 100
 --- !u!1 &330585543
 GameObject:
   m_ObjectHideFlags: 0
@@ -669,7 +685,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4157de0eb0bfb0b438ec9e0ccdf92cf3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StackLight
-  machineIOSource: {fileID: 247809676}
+  machineIOSource: {fileID: 247809678}
   redLamp: {fileID: 228404016}
   yellowLamp: {fileID: 978083627}
   greenLamp: {fileID: 2096015745}
@@ -941,7 +957,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: aeb15b71e88b7b84a9fbca7280a79015, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ConveyorBelt
-  machineIOSource: {fileID: 247809676}
+  machineIOSource: {fileID: 247809678}
   speed: 0.5
 --- !u!1 &1757368270
 GameObject:

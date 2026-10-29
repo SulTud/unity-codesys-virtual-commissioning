@@ -1,0 +1,22 @@
+{
+    "name": "ConveyorTwin.OpcUa",
+    "rootNamespace": "",
+    "references": [
+        "ConveyorTwin"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Opc.Ua.Client.dll",
+        "Opc.Ua.Configuration.dll",
+        "Opc.Ua.Core.dll",
+        "Opc.Ua.Security.Certificates.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

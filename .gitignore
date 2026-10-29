@@ -119,6 +119,11 @@ opcua-credentials.json.meta
 /[Aa]ssets/[Pp]ackages/
 /[Aa]ssets/[Pp]ackages.meta
 
+# .NET tools (tools/CertGen): build output is ignored, but their hand-written .csproj is source
+/tools/**/bin/
+/tools/**/obj/
+!/tools/**/*.csproj
+
 # CODESYS: keep ConveyorPLC.project and the Symbol Configuration export; ignore user options, lock and build files
 /plc/*.opt
 /plc/*.~u
