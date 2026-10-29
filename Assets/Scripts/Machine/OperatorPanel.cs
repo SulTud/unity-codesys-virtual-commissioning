@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 // Contains NO machine logic. It only models how the physical buttons behave (decision 18):
 //   S = Start, X = Stop, R = Reset : momentary, pressed only while the key is held
 //   E = E-stop                     : latching, press once to push in, press again to release
+// It also draws a small HUD (OnGUI) with the connection, the PLC state and the button signals.
 public class OperatorPanel : MonoBehaviour
 {
     [SerializeField] MonoBehaviour machineIOSource;
@@ -17,6 +18,13 @@ public class OperatorPanel : MonoBehaviour
 
     // IsConnected in the previous frame, to catch the moment the connection comes up.
     bool wasConnected;
+
+    [Header("On-screen panel (HUD)")]
+    [SerializeField] bool showHud = true;
+    [SerializeField] string connectionLabel = "CODESYS soft-PLC over OPC UA (Basic256Sha256, Sign & Encrypt)";
+    [SerializeField] int hudFontSize = 22;
+
+    GUIStyle hudStyle;
 
     // Gets the signal source once. Same pattern as StackLight: the Inspector cannot show
     // interface fields, so we store a MonoBehaviour and cast it.
@@ -72,6 +80,51 @@ public class OperatorPanel : MonoBehaviour
         io.SetResetButton(kb.rKey.isPressed);
         io.SetEStop(eStopPushedIn);
     }
+
+    // Draws the HUD in the Game view: connection, PLC state and the four button signals,
+    // so a viewer of the video sees which button was pressed and what the PLC did.
+    // Display only. Unity may call OnGUI several times per frame, so it must not change any state.
+    // Not called while the component is disabled, so io is never null here.
+    void OnGUI()
+    {
+        if (!showHud) return;
+        var kb = Keyboard.current;
+        if (kb == null) return;
+
+        // GUI.skin is only available inside OnGUI, so the style is created here, once.
+        if (hudStyle == null)
+            hudStyle = new GUIStyle(GUI.skin.label) { fontSize = hudFontSize, richText = true };
+
+        string link = io.IsConnected ? Colored("CONNECTED", "#4CAF50") : Colored("NOT CONNECTED", "#F44336");
+        string text =
+            $"PLC link: {link}\n" +
+            $"<size={hudFontSize - 6}>{connectionLabel}</size>\n" +
+            $"PLC state: <b>{StateName(io.State)}</b>\n" +
+            "\n" +
+            $"[S] startButton = {Signal(kb.sKey.isPressed)}\n" +
+            $"[X] stopButton = {Signal(kb.xKey.isPressed)}\n" +
+            $"[E] eStop = {Signal(eStopPushedIn)}{(eStopPushedIn ? "  (latched)" : "")}\n" +
+            $"[R] resetButton = {Signal(kb.rKey.isPressed)}";
+
+        Vector2 size = hudStyle.CalcSize(new GUIContent(text));
+        GUI.Box(new Rect(10, 10, size.x + 30, size.y + 20), GUIContent.none);
+        GUI.Label(new Rect(25, 20, size.x + 10, size.y), text, hudStyle);
+    }
+
+    // Names of E_ConveyorState in the PLC (INT base). Display only: the number itself comes from the PLC.
+    static string StateName(int state) => state switch
+    {
+        0 => "STOPPED",
+        1 => "STARTING",
+        2 => "RUNNING",
+        3 => "ESTOP",
+        _ => "UNKNOWN", // -1: no connection
+    };
+
+    // TRUE is highlighted so a press is easy to see in the video.
+    static string Signal(bool value) => value ? Colored("TRUE", "#FFC107") : "FALSE";
+
+    static string Colored(string text, string hex) => $"<color={hex}>{text}</color>";
 
     // Unity calls this when the component is disabled or the object is destroyed
     // (also right after Awake disabled it because of a bad setup; then io is null and we skip).
