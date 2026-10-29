@@ -10,13 +10,14 @@ public class KeyboardMachineIO : MonoBehaviour, IMachineIO
     public bool YellowLamp { get; private set; }
     public bool RedLamp { get; private set; }
     public int State => 0; // not used in keyboard mode
+    public bool IsConnected => true; // nothing to connect to: always "ready"
 
     void Update()
     {
         var kb = Keyboard.current;
         if (kb == null) return;
 
-        if (kb.rKey.wasPressedThisFrame) MotorOn = !MotorOn;
+        if (kb.mKey.wasPressedThisFrame) MotorOn = !MotorOn; // M, not R: R is Reset on the OperatorPanel
         if (kb.digit1Key.wasPressedThisFrame) RedLamp = !RedLamp;
         if (kb.digit2Key.wasPressedThisFrame) YellowLamp = !YellowLamp;
         if (kb.digit3Key.wasPressedThisFrame) GreenLamp = !GreenLamp;

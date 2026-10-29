@@ -22,7 +22,9 @@ public class OpcUaMachineIO : MonoBehaviour, IMachineIO
     volatile bool motorOn, greenLamp, yellowLamp, redLamp;
     volatile int state = -1; // -1 = unknown (not connected)
     volatile bool connectionLost;
+    volatile bool connected; // set once the session and subscription are ready
 
+    public bool IsConnected => connected && !connectionLost;
     public bool MotorOn => motorOn;
     public bool GreenLamp => greenLamp;
     public bool YellowLamp => yellowLamp;
@@ -79,6 +81,7 @@ public class OpcUaMachineIO : MonoBehaviour, IMachineIO
         session.KeepAlive += OnKeepAlive;
 
         await SubscribeAsync(ct);
+        connected = true;
         Debug.Log($"[OPC UA] Connected to {endpointUrl} (Basic256Sha256, SignAndEncrypt).");
     }
 

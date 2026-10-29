@@ -10,9 +10,18 @@ public class ConveyorBelt : MonoBehaviour
     IMachineIO io;
     Rigidbody rb;
 
+    // Gets the signal source and makes the belt kinematic (it is moved by code, not by physics).
+    // Fail fast: a wrong Inspector setup gives one clear error instead of an exception every frame.
     void Awake()
     {
         io = machineIOSource as IMachineIO;
+        if (io == null)
+        {
+            Debug.LogError($"{name}: Machine IO Source is empty or is not an IMachineIO. Component disabled.", this);
+            enabled = false;
+            return;
+        }
+
         rb = GetComponent<Rigidbody>();
         rb.isKinematic = true;
     }

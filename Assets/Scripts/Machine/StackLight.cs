@@ -11,9 +11,16 @@ public class StackLight : MonoBehaviour
 
     IMachineIO io;
 
+    // Gets the signal source once.
+    // Fail fast: a wrong Inspector setup gives one clear error instead of an exception every frame.
     void Awake()
     {
         io = machineIOSource as IMachineIO;
+        if (io == null)
+        {
+            Debug.LogError($"{name}: Machine IO Source is empty or is not an IMachineIO. Component disabled.", this);
+            enabled = false;
+        }
     }
 
     void Update()
