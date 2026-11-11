@@ -1,0 +1,361 @@
+# ConveyorTwin test plan: sorting and FAULT handling
+
+Virtual commissioning test plan for the conveyor + colour sorting station.
+The PLC program (`plc/ConveyorPLC.project`: `PLC_PRG` as the I/O layer, `FB_Conveyor`, `FB_Sorter`) is tested in two parts:
+
+- **Part A, PLC only:** Unity is not running; every input is written by hand with CODESYS Write Values. Proves the logic in isolation.
+- **Part B, live plant model:** Unity drives the inputs with real box flow over OPC UA. Run only after Part A has passed.
+
+Design references: decisions 6 and 8 (Start/Stop/E-stop, IEC 60204-1), 24 (sorting), 26 (detect, don't guess), 27 (FAULT state), 30 (FB_Conveyor) in the project notes.
+This plan is also the regression suite: after any PLC change, run it again.
+Results go into the summary table and every FAIL into the findings log at the end.
+
+Version under test: uncommitted, based on 552df48 / PLC build 2026-11-11 evening, after the FB_Conveyor refactor.
+Tester: Süleyman  Date: 2026-11-11
+
+---
+
+## 0. Conventions and setup
+
+### How to write a value (CODESYS, online)
+1. In the PLC_PRG online view, click the **Prepared value** cell of the variable and enter the value.
+2. Debug > **Write Values** (Ctrl+F7). All prepared values are written in the same cycle.
+
+Internal FB variables are written the same way after expanding `sorter` in the PLC_PRG online view (e.g. `sorter.boxCount`).
+
+### Where to write
+- Inputs (`colourCode`, `photoEye`, buttons, reed switches) are written at the TOP level of PLC_PRG, never as `conveyor.<input>` or `sorter.<input>`: PLC_PRG passes its own value into the FBs every cycle and would overwrite it. Only the variables named `sorter.<name>` in the steps are written inside the FB.
+
+### Expected values of E_FaultCode
+NONE = 0, SPACING = 1, BOX_TOO_LONG = 2, FIFO_OVERFLOW = 3.
+
+### Part A setup (do once, and again where a test says "Reset Warm")
+1. Unity is NOT in Play mode (otherwise Unity overwrites the inputs).
+2. CODESYS: Online > Login, then Online > **Reset Warm**, then Debug > Start.
+3. Write `pusherRetracted := TRUE` (the cylinder is home; nobody else writes it in Part A).
+4. Write `sorter.maxBlockedTime := T#30S`. Reason: writing `photoEye` TRUE then FALSE by hand takes 2-3 s, a real box blocks the beam for 0.6 s; with the default 1 s every manual test would end in BOX_TOO_LONG. F2 sets it back to 1 s.
+5. Check: `state` = STOPPED, all lamps FALSE, `sorter.boxCount` = 0, `faultCode` = NONE.
+
+Do steps 3-4 once now. Rule for later: a Reset Warm (or a new download) sets every variable back to its initial value, so your hand-written values are lost (`pusherRetracted` FALSE again, `maxBlockedTime` 1 s, `positionDelay` 800 ms). Only if you do a Reset Warm in the middle of Part A, write steps 3-4 again before the next test.
+
+---
+
+## Part A: PLC only (Write Values)
+
+### A0 Conveyor basics (Start / Stop / E-stop / Reset, IEC 60204-1)
+Purpose: the 7 conveyor tests of 2026-10-27, now written down; they cover FB_Conveyor directly. Start each from STOPPED with no box (`photoEye` FALSE).
+
+**A0.1 Start warning, then run**
+1. Write `startButton := TRUE`, then `startButton := FALSE`.
+2. Look, during 3 s: `state` = STARTING, `yellowLamp` toggles about every 0.5 s, `motorOn` FALSE, `greenLamp` FALSE.
+3. Look, after 3 s: `state` = RUNNING, `greenLamp` TRUE, `motorOn` TRUE, `yellowLamp` FALSE.
+
+Result: Passed
+
+**A0.2 Stop while running**
+1. (RUNNING.) Write `stopButton := TRUE`, then `stopButton := FALSE`.
+2. Look: `state` = STOPPED, all lamps FALSE, `motorOn` FALSE.
+
+Result: Passed
+
+**A0.3 Stop dominates Start**
+1. Write `stopButton := TRUE` and leave it.
+2. Write `startButton := TRUE`, then `startButton := FALSE`. Look: `state` stays STOPPED.
+3. Write `stopButton := FALSE`. Look: `state` stays STOPPED (Start acts on the edge only, the edge is gone).
+
+Result: Passed
+
+**A0.4 Stop during the start warning**
+1. Write `startButton := TRUE`, then `startButton := FALSE`. Within 3 s, write `stopButton := TRUE`, then `stopButton := FALSE`.
+2. Look: `state` = STOPPED, `motorOn` never TRUE.
+
+Result: Passed
+
+**A0.5 E-stop while running; Reset refused while the E-stop is still pushed in**
+1. Start the machine: write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING).
+2. Write `eStop := TRUE`. Look: `state` = ESTOP, `redLamp` TRUE, `yellowLamp` FALSE, `greenLamp` FALSE, `motorOn` FALSE.
+3. Write `resetButton := TRUE`, then `resetButton := FALSE`. Look: `state` stays ESTOP.
+4. Write `startButton := TRUE`, then `startButton := FALSE`. Look: `state` stays ESTOP.
+
+Result: Passed
+
+**A0.6 Release + Reset; Reset does not start the machine**
+1. (From A0.5.) Write `eStop := FALSE`. Look: `redLamp` TRUE and `yellowLamp` TRUE steady (waiting for reset), `state` still ESTOP.
+2. Write `startButton := TRUE`, then `startButton := FALSE`. Look: `state` stays ESTOP (Start without Reset is ignored).
+3. Write `resetButton := TRUE`, then `resetButton := FALSE`. Look: `state` = STOPPED, all lamps FALSE, `motorOn` FALSE.
+4. Write `startButton := TRUE`, then `startButton := FALSE`. Look: a FULL 3 s warning (STARTING), then RUNNING.
+
+Result: Passed
+
+**A0.7 E-stop during the start warning**
+1. From STOPPED: write `startButton := TRUE`, then `startButton := FALSE`. Within 3 s, write `eStop := TRUE`.
+2. Look: `state` = ESTOP, `motorOn` never TRUE.
+3. Write `eStop := FALSE`, then `resetButton := TRUE`, then `resetButton := FALSE`. Look: STOPPED.
+
+Result: Passed
+
+### A1 (T1) Green box passes
+Purpose: a green box goes on to the end bin without a push (decision 24).
+1. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING).
+2. Write `colourCode := 2`, then `colourCode := 0`. Look: `sorter.boxCount` = 1.
+3. Write `photoEye := TRUE`, then `photoEye := FALSE`. Look: `countPassed` +1, `sorter.boxCount` = 0, `sorter.step` = IDLE.
+4. Throughout: `pusherExtend` FALSE, `motorOn` TRUE, `faultCode` NONE.
+
+Result: Passed
+(Earlier run on the code BEFORE the FB_Conveyor refactor: PASS. countPassed 0 -> 1, boxCount 1 -> 0, step IDLE, no fault.)
+
+
+### A2 (T2) Red box is pushed, steps follow the reed switches
+Purpose: red = reject; the sequence waits for the end-position switches, not for time.
+1. Write `colourCode := 1`, then `colourCode := 0`. Look: `sorter.boxCount` = 1.
+2. Write `photoEye := TRUE`, then `photoEye := FALSE`. Look: `sorter.step` = WAIT_POSITION, `motorOn` still TRUE.
+3. After 0.8 s. Look: `sorter.step` = EXTEND, `pusherExtend` TRUE, `motorOn` FALSE (belt held).
+4. Wait 5 s. Look: nothing changes (no timeout, it waits for the switch; known gap "no timeout in EXTEND").
+5. Write `pusherRetracted := FALSE` and `pusherExtended := TRUE` together (one Ctrl+F7). Look: `sorter.step` = RETRACT, `pusherExtend` FALSE, `motorOn` still FALSE.
+6. Write `pusherExtended := FALSE` and `pusherRetracted := TRUE` together (one Ctrl+F7). Look: `countPushed` +1, `sorter.step` = IDLE, `motorOn` TRUE.
+
+Result: Passed
+
+### A3 (T3) Unknown box is pushed (fail-safe)
+Purpose: a box the colour sensor never saw must not reach the good bin.
+1. Check `sorter.boxCount` = 0.
+2. Write `photoEye := TRUE`, then `photoEye := FALSE`. Look: `sorter.boxColour` = 0, `sorter.step` = WAIT_POSITION, then EXTEND.
+3. Write `pusherRetracted := FALSE` + `pusherExtended := TRUE`, then `pusherExtended := FALSE` + `pusherRetracted := TRUE`. Look: `countPushed` +1, `sorter.step` = IDLE.
+
+Result: Passed
+
+### A4 (T4) FIFO order with several boxes between the sensors
+Purpose: each box is sorted by its OWN colour, oldest first.
+1. Write `colourCode := 1`, then `colourCode := 0`, Write `colourCode := 2`, then `colourCode := 0`, Write `colourCode := 1`, then `colourCode := 0`. Look: `sorter.boxCount` = 3; the three `sorter.fifo` slots starting at `sorter.head` hold 1, 2, 1.
+2. Write `photoEye := TRUE`, then `photoEye := FALSE`. Look: push sequence starts (WAIT_POSITION, EXTEND). write `pusherRetracted := FALSE` + `pusherExtended := TRUE`, then `pusherExtended := FALSE` + `pusherRetracted := TRUE`. Look: `countPushed` +1.
+3. Write `photoEye := TRUE`, then `photoEye := FALSE`. Look: `countPassed` +1, no push, `sorter.step` stays IDLE.
+4. Write `photoEye := TRUE`, then `photoEye := FALSE`. Look: push sequence; write `pusherRetracted := FALSE` + `pusherExtended := TRUE`, then `pusherExtended := FALSE` + `pusherRetracted := TRUE`. Look: `countPushed` +1, `sorter.boxCount` = 0.
+
+Result: Passed
+
+### A5 A normal Stop keeps the FIFO
+Purpose: decision 27b, a normal Stop must not forget boxes that are still on the belt.
+1. Write `colourCode := 2`, then `colourCode := 0`. Look: `sorter.boxCount` = 1.
+2. Write `stopButton := TRUE`, then `stopButton := FALSE`. Look: `state` = STOPPED, `sorter.boxCount` still 1.
+3. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING). Write `photoEye := TRUE`, then `photoEye := FALSE`. Look: `countPassed` +1, `sorter.boxCount` = 0.
+
+Result: Passed
+
+### F1 FAULT SPACING
+Purpose: decision 27d code 1, a new box at the eye while the previous one is still handled.
+1. Write `colourCode := 1`, then `colourCode := 0`. Write `photoEye := TRUE`, then `photoEye := FALSE`. Look: `sorter.step` reaches EXTEND (no reed switch is written, so it stays there).
+2. Write `photoEye := TRUE` (second box arrives; leave it TRUE).
+3. Look:
+   - `sorter.fault` TRUE, `faultCode` = SPACING;
+   - `state` = FAULT;
+   - `motorOn` FALSE, `pusherExtend` FALSE (valve off, spring retracts);
+   - `yellowLamp` TRUE steady, `greenLamp` FALSE, `redLamp` FALSE.
+4. Keep this state for F4.
+
+Result: Passed
+
+### F4 Reset refused while the photo-eye is blocked, accepted when free
+Purpose: decision 27 addition, Reset needs the cause to be gone (like releasing the E-stop).
+1. (From F1, `photoEye` still TRUE.) Write `resetButton := TRUE`, then `resetButton := FALSE`. Look: `state` stays FAULT, `faultCode` still SPACING.
+2. Write `photoEye := FALSE` (operator cleared the belt).
+3. Write `pusherExtended := FALSE` + `pusherRetracted := TRUE` (the spring retracted the cylinder; may already be so if no reed switch was written in F1).
+4. Write `resetButton := TRUE`, then `resetButton := FALSE`. Look: `state` = STOPPED, `faultCode` = NONE, `sorter.fault` FALSE, `sorter.boxCount` = 0, all lamps FALSE.
+5. Look: `motorOn` stays FALSE (Reset never starts the machine). Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING): the 3 s warning runs again.
+
+Result: Passed
+
+### F2 FAULT BOX_TOO_LONG (watchdog)
+Purpose: decision 27d code 2, the beam is blocked longer than any single box (touching boxes or jam).
+F2a, green box, belt running:
+1. Write `sorter.maxBlockedTime := T#1S`.
+2. Conveyor RUNNING. Write `colourCode := 2`, then `colourCode := 0` (green, so `sorter.step` stays IDLE and SPACING cannot fire).
+3. Write `photoEye := TRUE` and leave it. Look: after 1 s, `faultCode` = BOX_TOO_LONG, `state` = FAULT, `motorOn` FALSE, yellow steady.
+4. Write `photoEye := FALSE`, press `resetButton`. Look: STOPPED.
+
+F2b, the timer also counts while the belt is held (plan-review finding):
+1. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING). Write `colourCode := 1`, then `colourCode := 0`.
+2. Write `photoEye := TRUE` and leave it. Look: WAIT_POSITION, then EXTEND (`motorOn` FALSE because of the hold).
+3. Look: about 1 s after step 2, `faultCode` = BOX_TOO_LONG, `state` = FAULT.
+4. Write `photoEye := FALSE`, press `resetButton`. Look: STOPPED.
+
+F2c, no count while not RUNNING:
+1. In STOPPED, write `photoEye := TRUE`, wait 3 s. Look: no fault (`enable` is FALSE).
+2. Write `photoEye := FALSE`.
+
+Result: F2a Passed F2b Passed F2c Passed
+
+### F3 FAULT FIFO_OVERFLOW
+Purpose: decision 27d code 3, a 9th box would lose its colour.
+1. In STOPPED: Write `colourCode := 1`, then `colourCode := 0`, Write `colourCode := 2`, then `colourCode := 0`. Look: `sorter.boxCount` = 2 (the FIFO also fills while stopped).
+2. Write `sorter.boxCount := 8` (shortcut: forces a full FIFO instead of 6 more edges).
+3. Write `colourCode := 1`, then `colourCode := 0`. Look: `faultCode` = FIFO_OVERFLOW, `state` = FAULT, `sorter.boxCount` stays 8.
+4. Write `resetButton := TRUE`, then `resetButton := FALSE` (`photoEye` FALSE). Look: STOPPED, `sorter.boxCount` = 0.
+
+Result: Passed
+
+### F5 First-out: the first fault is kept
+Purpose: the HUD must show the ROOT cause, not a follow-up fault.
+1. Produce BOX_TOO_LONG as in F2a (leave `photoEye` TRUE). Look: `faultCode` = BOX_TOO_LONG.
+2. Write `sorter.boxCount := 8`, then Write `colourCode := 1`, then `colourCode := 0` (would be FIFO_OVERFLOW).
+3. Look: `faultCode` still BOX_TOO_LONG.
+4. Write `photoEye := FALSE`, press `resetButton`. Look: STOPPED, `faultCode` = NONE, `sorter.boxCount` = 0.
+
+Result: Passed
+
+### F6 E-stop during FAULT
+Purpose: E-stop has the highest priority; exit from ESTOP follows IEC 60204-1.
+1. Produce BOX_TOO_LONG as in F2a (leave `photoEye` TRUE).
+2. Write `eStop := TRUE`. Look: `state` = ESTOP, `redLamp` TRUE, `yellowLamp` FALSE.
+3. Write `eStop := FALSE`. Look: `redLamp` TRUE + `yellowLamp` TRUE steady (waiting for reset).
+4. With `photoEye` STILL TRUE, press `resetButton`. Look and record: does `state` go to STOPPED, and is `sorter.fault` cleared?
+   - Prediction from code review: YES. The ESTOP branch of `resetAccepted` does not check the photo-eye, and `clearFault` clears the fault latch. So the FAULT condition "Reset only with a free photo-eye" can be bypassed through an E-stop. If it happens: findings log.
+5. Write `photoEye := FALSE`; if still in FAULT, write `resetButton := TRUE`, then `resetButton := FALSE`.
+6. Write `sorter.maxBlockedTime := T#30S` (back to the manual-test value: T5-T7 hold `photoEye` TRUE for several seconds on purpose; with 1 s they would end in BOX_TOO_LONG). Write `photoEye := FALSE` BEFORE lowering `maxBlockedTime` again anywhere: a TON whose PT drops below its elapsed time sets Q at once. Check: `state` = STOPPED, `faultCode` = NONE.
+
+Result: FAIL
+
+### T5 E-stop during a push
+Purpose: E-stop stops everything at once; Reset clears the FIFO.
+1. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING). Write `colourCode := 1`, then `colourCode := 0`, Write `colourCode := 2`, then `colourCode := 0`. Write `photoEye := TRUE`, then `photoEye := FALSE`. Look: EXTEND, `pusherExtend` TRUE, `sorter.boxCount` = 1.
+2. Write `eStop := TRUE`. Look: `state` = ESTOP, `pusherExtend` FALSE, `motorOn` FALSE, `sorter.step` = IDLE, `redLamp` TRUE.
+3. Write `eStop := FALSE`. Write `resetButton := TRUE`, then `resetButton := FALSE`. Look: STOPPED, `sorter.boxCount` = 0 (the green box's entry is forgotten; it will be pushed as unknown, fail-safe).
+
+Result: Passed
+
+### T6 Box sitting in the beam after an E-stop (expected FAIL, known gap)
+Purpose: document the known gap; the fix is a separate step.
+1. Write `sorter.positionDelay := T#5S` (time to act by hand).
+2. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING). Write `colourCode := 1`, then `colourCode := 0`. Write `photoEye := TRUE` and leave it (box stops in the beam). Look: WAIT_POSITION.
+3. Within 5 s, write `eStop := TRUE`. Then `eStop := FALSE`, press `resetButton`, start the conveyor.
+4. Wait 10 s in RUNNING. Look: `pusherExtend` never TRUE, `sorter.step` stays IDLE. In the real machine this red box would reach the good bin.
+5. Write `photoEye := FALSE`. Write `sorter.positionDelay := T#800MS`.
+
+Expected: FAIL (known gap T6). Result: FAIL
+
+### T7 Normal Stop while a red box is on its way to the pusher (predicted FAIL, new)
+Purpose: same root as T6, found in code review: `FB_Sorter` section 6 sets `step := IDLE` whenever `enable` drops, so a normal Stop also drops the box being handled (its FIFO entry was already read).
+1. Write `sorter.positionDelay := T#5S`.
+2. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING). Write `colourCode := 1`, then `colourCode := 0`. Write `photoEye := TRUE`, then `photoEye := FALSE` (the box passed the beam and travels to the plate). Look: WAIT_POSITION.
+3. Within 5 s, press `stopButton`. Look: STOPPED, `sorter.step` = IDLE, `sorter.boxCount` = 0.
+4. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING). Wait 10 s. Look: `pusherExtend` never TRUE. In the real machine the red box passes the plate into the good bin.
+5. Write `sorter.positionDelay := T#800MS`.
+
+Expected (prediction): FAIL. Result: FAIL as expected
+
+### End of Part A
+Online > Reset Warm (restores `maxBlockedTime` and `positionDelay`, clears all hand-written values). Then Debug > Start.
+
+---
+
+## Part B: live plant model (Unity + OPC UA)
+
+### Part B setup
+1. Part A done; PLC freshly Reset Warm + Start.
+2. Unity: Play. Look: HUD "CONNECTED", state STOPPED.
+3. BoxSpawner (Inspector): `spawning` ON, `interval` 3, `redChance` 0.5 unless a test says otherwise. Spawner values can be changed during Play.
+4. Keep the Unity Console visible (KillPlane warnings = lost boxes).
+
+### B0 Normal flow, 20 boxes
+Purpose: no wrong sort and no false fault under normal conditions; baseline for the pusher off-centre finding.
+1. Start (S key). Let 20 boxes pass.
+2. Look: every green box in the end bin, every red box in the chute; `countPassed + countPushed` = boxes that reached the photo-eye; no FAULT.
+3. Count the Console warnings `[BinSink] ... lost box` (pushed boxes falling past the chute). Record the number; this measures the open finding "pusher hits past the box centre".
+4. Look: boxes in the bins disappear about 2 s after landing (BinSink).
+
+Result: Result: wrong sorts 0 / lost boxes 9 pushed red boxes (KillPlane warnings, e.g. Box_Red_004, 006, 013) / false faults 0 at interval 5. At interval 3: SPACING in normal flow, caused by the spawner (findings #7). BinSink first failed (Awake checked only the first collider), fixed during the test (findings #6).
+
+
+### B1 SPACING with dense red boxes
+Purpose: F1 under real flow (the original gap 4b).
+1. Running. Set `redChance` 1, `interval` 0.7 (spacing 0.35 m: the next box reaches the eye while the previous one is still waiting for the plate).
+2. Look: FAULT, HUD shows SPACING, belt stops, yellow steady, green off.
+3. If no fault after 10 boxes, set `interval` 0.65 and record it.
+4. Set `spawning` OFF. Delete all boxes on the belt (Hierarchy: click the first `Box_...`, Shift+click the last, Delete). Required: the beam must be free for the Reset; deleting all gives B2 a clean belt. Press R. Look: STOPPED. Set `interval` 3, `redChance` 0.5, `spawning` ON.
+
+Result: Passed
+
+### B2 Jam: a box stuck in the beam (BOX_TOO_LONG)
+Purpose: F2 as a real jam (also the base of the jam fault scenario).
+1. Running, `redChance` 0 (green boxes, so SPACING cannot fire), `interval` 3.
+2. When a box is in the beam (Scene view: beam gizmo red), press Pause in Unity, select the box, tick Rigidbody > **Is Kinematic**, unpause. (The belt can no longer carry it: it is stuck.)
+3. Look: FAULT, HUD shows BOX_TOO_LONG, belt stops. Note: the PLC keeps running while Unity is paused, so the fault may already appear during the pause; record which.
+4. Keep this state for B3.
+
+Result: Passed I didnt stopped unity for it
+
+### B3 Reset refused while the jam is still there
+1. (From B2.) Press R. Look: still FAULT.
+2. Delete the stuck box. Press R. Look: STOPPED. Press S: 3 s warning, then RUNNING.
+
+Result: Passed and according to reset it pushed green boxes with unknown colourcode for safety aswell
+
+### B4 Touching boxes of different colour (original gap 4c, observational)
+Purpose: check that two touching boxes never cause a wrong sort; they must give a FAULT instead.
+1. `redChance` 0.5, `interval` 0.62 (gap about 1 cm).
+2. Watch 20 boxes. Record: faults (code), wrong sorts.
+3. Pass = no wrong sort. A FAULT (SPACING or BOX_TOO_LONG) is the intended reaction; record which.
+
+Result: wrong sorts 0 / faults SPACING
+
+### B5 (T5 live) E-stop during a push
+1. `interval` 3, `redChance` 1. When the pusher is extending, press E.
+2. Look: belt stops, pusher returns (spring), red lamp, HUD ESTOP.
+3. Press E (release), R, S. Look: runs again; the box in front of the plate is handled as in T6 (record what happens).
+
+Result: The red box got in to the good box bin as expected
+
+### B6 (T6/T7 live) Stop while a red box travels to the plate
+1. `redChance` 1. Right after a red box passes the eye, press X (Stop). Then S.
+2. Record: is the box pushed, or does it reach the end bin?
+
+Expected (prediction, as T7): reaches the end bin. Result: reaches the end bin just like B5 as expected
+
+---
+
+## Results summary
+
+| Test | Expected | Result | Notes |
+|---|---|---|---|
+| A0.1 start warning, run | PASS | PASS | |
+| A0.2 stop while running | PASS | PASS | |
+| A0.3 stop dominates start | PASS | PASS | |
+| A0.4 stop during warning | PASS | PASS | |
+| A0.5 E-stop, reset refused while pushed in | PASS | PASS | |
+| A0.6 release + reset, no auto start | PASS | PASS | |
+| A0.7 E-stop during warning | PASS | PASS | |
+| A1 T1 green passes | PASS | PASS | |
+| A2 T2 red pushed, reed steps | PASS | PASS | |
+| A3 T3 unknown pushed | PASS | PASS | |
+| A4 T4 FIFO order | PASS | PASS | |
+| A5 Stop keeps FIFO | PASS | PASS | |
+| F1 SPACING | PASS | PASS | |
+| F4 Reset refused / accepted | PASS | PASS | |
+| F2 BOX_TOO_LONG a/b/c | PASS | PASS | countPassed counted before the fault, finding #1 |
+| F3 FIFO_OVERFLOW | PASS | PASS | |
+| F5 first-out | PASS | PASS | |
+| F6 E-stop during FAULT | see prediction | FAIL | Prediction confirmed, finding #3 |
+| T5 E-stop during push | PASS | PASS | Aborted push not counted, finding #1 |
+| T6 box in beam after E-stop | FAIL (known gap) | FAIL | As expected, finding #4 |
+| T7 Stop during WAIT_POSITION | FAIL (prediction) | FAIL | Prediction confirmed, finding #5 |
+| B0 normal flow 20 boxes | PASS | PASS (sorting) | 0 wrong sorts, 0 false faults at interval 5; 9 pushed red boxes lost (#8); SPACING at interval 3 caused by the spawner (#7); BinSink bug fixed (#6) |
+| B1 SPACING live | PASS | PASS | |
+| B2 jam live | PASS | PASS | Box made kinematic without pausing Unity |
+| B3 Reset refused live | PASS | PASS | After Reset, boxes between the sensors were pushed as unknown (fail-safe, decision 27b) |
+| B4 touching boxes | no wrong sort | PASS | 0 wrong sorts; reaction SPACING |
+| B5 E-stop during push live | PASS | PASS (E-stop) / FAIL (sorting) | The red box in front of the plate reached the GOOD bin after restart (#4 confirmed live) |
+| B6 Stop during travel live | FAIL (prediction) | FAIL | Red box reached the good bin (#5 confirmed live) |
+
+## Findings log
+One row per FAIL or surprise. These feed the README section "Bugs found in virtual commissioning".
+
+| # | Test | What happened | Expected | Cause (if known) | Status |
+|---|---|---|---|---|---|
+| 1 | F1, F2a, F2b, T5 | After a fault, the green box at the eye was already counted in `countPassed` (3 -> 4 in F2a), while aborted red pushes were NOT counted in `countPushed` (F1, F2b, T5). Boxes removed by the operator are not counted anywhere. | Counters with one clear meaning | `countPassed` counts the DECISION at the photo-eye; `countPushed` counts the COMPLETED push (reed switch). Two different meanings. Not a logic bug; design ambiguity. Real lines count at a confirmation sensor in the bin. | Observation, open (found by Süleyman) |
+| 2 | F5 discussion (code review, not run) | Sensor chatter: a flickering `colourCode` (1-0-1 under one box) or `photoEye` (two edges for one box in IDLE) creates a phantom FIFO entry or consumes one too many. The FIFO shifts by one and a later red box can be sorted as green into the good bin, with NO fault. | Implausible sensor signals are detected and lead to FAULT (decision 26) | Every rising edge counts as a new box; no input debounce, no plausibility check (min time between edges ~0.6 s, max boxes between the sensors). | Predicted, not tested. Planned for the fault-scenarios milestone (sensor failure): F7 test + debounce or plausibility check. |
+| 3 | F6 | FAULT (photo-eye blocked) -> E-stop -> release -> Reset with `photoEye` still TRUE: state STOPPED, `sorter.fault` cleared. The FAULT exit condition "photo-eye free" was bypassed through the E-stop path. | Reset from FAULT only with a free photo-eye, also when an E-stop came in between (decision 27 addition) | The ESTOP branch of `resetAccepted` checks only `NOT eStop`; `clearFault := resetAccepted` then clears the fault latch. | CONFIRMED 2026-11-12 (predicted by code review). Options: A one Reset needs both conditions; B (recommended) E-stop reset clears only the E-stop, the machine falls back to FAULT and needs its own Reset. Decide in the findings review. |
+| 4 | T6 | Red box sitting in the beam during an E-stop: after release, Reset and Start the pusher never extends; the box would reach the good bin. | Every red box is pushed | No new photo-eye edge after restart; FB_Sorter section 6 aborts the sequence (`step := IDLE`) when `enable` drops, and the Reset clears the FIFO. | CONFIRMED 2026-11-12 (known gap). Also live in B5: a red box reached the good bin. Same root as #5. Fix options for the findings review, incl. his idea: accept the E-stop Reset only with a free photo-eye. |
+| 5 | T7 | Normal Stop while a red box travels from the eye to the plate (WAIT_POSITION): after Start the pusher never extends; the box would reach the good bin. | A normal Stop keeps every box's handling (decision 27b keeps the FIFO, but the box in progress is lost) | FB_Sorter section 6 sets `step := IDLE` whenever `enable` drops; the box's FIFO entry was already read. | CONFIRMED 2026-11-12 (predicted by code review). Also live in B6. Same root as #4. |
+| 6 | B0 setup | Console: "[BinSink] Chute_Bin / Bin_End / KillPlane needs a Collider with Is Trigger = ON" although each has a trigger; BinSink disabled itself, boxes were never removed. | BinSink accepts an object with a solid collider plus a trigger volume | `Awake` used `GetComponent<Collider>()`, which returns only the FIRST collider (the solid MeshCollider of the bin). | FIXED 2026-11-12 during the test: check all colliders (`GetComponents`). Unity code, not PLC. |
+| 7 | B0 | SPACING fault in normal flow at spawner interval 3 s. | No fault at nominal flow | Plant model: the spawner keeps its timer running while the belt is held (~2 s per push), so box spacing shrinks after every red box until the operating condition is violated. The PLC reacted correctly (decision 26). | Open: plant-model question for the findings review (real infeed conveyors stop with the main belt). |
+| 8 | B0 | 9 pushed red boxes fell past the chute into the KillPlane instead of the chute bin (about half of the red boxes). | Every pushed box lands in the chute bin | Open finding "pusher hits past the box centre": hypotheses eye->plate distance not 0.4 m and/or OPC UA latency. Not measured yet. | Open, blocks the interim video. Plan: measure in world space, then tune `positionDelay` (commissioning). |
+| | | | | | |

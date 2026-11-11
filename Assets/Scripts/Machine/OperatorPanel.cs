@@ -99,7 +99,7 @@ public class OperatorPanel : MonoBehaviour
         string text =
             $"PLC link: {link}\n" +
             $"<size={hudFontSize - 6}>{connectionLabel}</size>\n" +
-            $"PLC state: <b>{StateName(io.State)}</b>\n" +
+            $"PLC state: <b>{StateName(io.State)}</b>{FaultSuffix(io.State, io.FaultCode)}\n" +
             "\n" +
             $"[S] startButton = {Signal(kb.sKey.isPressed)}\n" +
             $"[X] stopButton = {Signal(kb.xKey.isPressed)}\n" +
@@ -118,7 +118,22 @@ public class OperatorPanel : MonoBehaviour
         1 => "STARTING",
         2 => "RUNNING",
         3 => "ESTOP",
+        4 => "FAULT",
         _ => "UNKNOWN", // -1: no connection
+    };
+
+    // Shows the fault reason next to FAULT, so the viewer sees WHY the machine stopped.
+    // Only in FAULT: after an E-stop the PLC may still hold the code until Reset, which would confuse.
+    static string FaultSuffix(int state, int faultCode) =>
+        state == 4 ? Colored($"  ({FaultName(faultCode)})", "#FFC107") : "";
+
+    // Names of E_FaultCode in the PLC (INT base). Display only.
+    static string FaultName(int code) => code switch
+    {
+        1 => "SPACING",
+        2 => "BOX_TOO_LONG",
+        3 => "FIFO_OVERFLOW",
+        _ => $"code {code}",   // 0 or -1 should not appear in FAULT; show the raw number if it does
     };
 
     // TRUE is highlighted so a press is easy to see in the video.

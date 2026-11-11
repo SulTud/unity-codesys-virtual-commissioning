@@ -8,19 +8,35 @@
   <TypeList>
     <TypeSimple name="T_BOOL" size="1" swapsize="0" typeclass="Bool" iecname="BOOL" />
     <TypeSimple name="T_INT" size="2" swapsize="2" typeclass="Int" iecname="INT" />
+    <TypeSimple name="T_UDINT" size="4" swapsize="4" typeclass="UDInt" iecname="UDINT" />
     <TypeUserDef name="T_E_ConveyorState" size="2" nativesize="2" swapsize="2" typeclass="Enum" iecname="E_ConveyorState" basetype="T_INT">
       <UserDefElement type="T_E_ConveyorState" iecname="STOPPED" enumvalue="0" />
       <UserDefElement type="T_E_ConveyorState" iecname="STARTING" enumvalue="1" />
       <UserDefElement type="T_E_ConveyorState" iecname="RUNNING" enumvalue="2" />
       <UserDefElement type="T_E_ConveyorState" iecname="ESTOP" enumvalue="3" />
+      <UserDefElement type="T_E_ConveyorState" iecname="FAULT" enumvalue="4" />
+    </TypeUserDef>
+    <TypeUserDef name="T_E_FaultCode" size="2" nativesize="2" swapsize="2" typeclass="Enum" iecname="E_FaultCode" basetype="T_INT">
+      <UserDefElement type="T_E_FaultCode" iecname="NONE" enumvalue="0" />
+      <UserDefElement type="T_E_FaultCode" iecname="SPACING" enumvalue="1" />
+      <UserDefElement type="T_E_FaultCode" iecname="BOX_TOO_LONG" enumvalue="2" />
+      <UserDefElement type="T_E_FaultCode" iecname="FIFO_OVERFLOW" enumvalue="3" />
     </TypeUserDef>
   </TypeList>
   <NodeList>
     <Node name="Application">
       <Node name="PLC_PRG">
+        <Node name="colourCode" type="T_INT" access="ReadWrite" />
+        <Node name="countPassed" type="T_UDINT" access="Read" />
+        <Node name="countPushed" type="T_UDINT" access="Read" />
         <Node name="eStop" type="T_BOOL" access="ReadWrite" />
+        <Node name="faultCode" type="T_E_FaultCode" access="Read" />
         <Node name="greenLamp" type="T_BOOL" access="Read" />
         <Node name="motorOn" type="T_BOOL" access="Read" />
+        <Node name="photoEye" type="T_BOOL" access="ReadWrite" />
+        <Node name="pusherExtend" type="T_BOOL" access="Read" />
+        <Node name="pusherExtended" type="T_BOOL" access="ReadWrite" />
+        <Node name="pusherRetracted" type="T_BOOL" access="ReadWrite" />
         <Node name="redLamp" type="T_BOOL" access="Read" />
         <Node name="resetButton" type="T_BOOL" access="ReadWrite" />
         <Node name="startButton" type="T_BOOL" access="ReadWrite" />

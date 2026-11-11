@@ -21,6 +21,9 @@ public class OpcUaMachineIO : MonoBehaviour, IMachineIO
     // volatile: every read sees the latest written value, never a stale cached copy.
     volatile bool motorOn, greenLamp, yellowLamp, redLamp;
     volatile int state = -1; // -1 = unknown (not connected)
+    volatile bool pusherExtend;
+    volatile int countPassed = -1, countPushed = -1; // -1 = unknown
+    volatile int faultCode = -1;                     // -1 = unknown
     volatile bool connectionLost;
     volatile bool connected; // set once the session and subscription are ready
 
@@ -30,8 +33,16 @@ public class OpcUaMachineIO : MonoBehaviour, IMachineIO
     public bool YellowLamp => yellowLamp;
     public bool RedLamp => redLamp;
     public int State => state;
+    public bool PusherExtend => pusherExtend;
+    public int CountPassed => countPassed;
+    public int CountPushed => countPushed;
+    public int FaultCode => faultCode;
 
-    static readonly string[] ReadSignals = { "motorOn", "redLamp", "yellowLamp", "greenLamp", "state" };
+    static readonly string[] ReadSignals =
+    {
+        "motorOn", "redLamp", "yellowLamp", "greenLamp", "state",
+        "pusherExtend", "countPassed", "countPushed", "faultCode",
+    };
 
     readonly CancellationTokenSource cts = new CancellationTokenSource();
     ISession session;
@@ -221,8 +232,16 @@ public class OpcUaMachineIO : MonoBehaviour, IMachineIO
             case "greenLamp": greenLamp = good && value.Value is bool g && g; break;
             // E_ConveyorState arrives as its INT base type (Int16); IConvertible also covers Int32.
             case "state": state = good && value.Value is IConvertible s ? s.ToInt32(null) : -1; break;
+            case "pusherExtend": pusherExtend = good && value.Value is bool p && p; break;
+            // UDINT arrives as UInt32; clamp instead of throwing on a background thread.
+            case "countPassed": countPassed = good && value.Value is IConvertible cp ? ToCount(cp) : -1; break;
+            case "countPushed": countPushed = good && value.Value is IConvertible cq ? ToCount(cq) : -1; break;
+            // E_FaultCode: same INT base as state (Int16).
+            case "faultCode": faultCode = good && value.Value is IConvertible f ? f.ToInt32(null) : -1; break;
         }
     }
+
+    static int ToCount(IConvertible value) => (int)Math.Min(value.ToInt64(null), int.MaxValue);
 
     // ---------- 3. Write (buttons) ----------
 
@@ -231,8 +250,16 @@ public class OpcUaMachineIO : MonoBehaviour, IMachineIO
     public void SetEStop(bool pressed) => _ = WriteAsync("eStop", pressed);
     public void SetResetButton(bool pressed) => _ = WriteAsync("resetButton", pressed);
 
+    public void SetPhotoEye(bool blocked) => _ = WriteAsync("photoEye", blocked);
+    // colourCode is a PLC INT = OPC UA Int16: an Int32 value would be rejected (BadTypeMismatch).
+    public void SetColourCode(int code) => _ = WriteAsync("colourCode", new Variant((short)code));
+    public void SetPusherExtended(bool reached) => _ = WriteAsync("pusherExtended", reached);
+    public void SetPusherRetracted(bool reached) => _ = WriteAsync("pusherRetracted", reached);
+
+    Task WriteAsync(string signal, bool value) => WriteAsync(signal, new Variant(value));
+
     // Fire-and-forget: the caller (Update) never waits for the network. All errors are logged here.
-    async Task WriteAsync(string signal, bool value)
+    async Task WriteAsync(string signal, Variant value)
     {
         ISession s = session;
         if (s == null || connectionLost)
@@ -249,7 +276,7 @@ public class OpcUaMachineIO : MonoBehaviour, IMachineIO
                 {
                     NodeId = NodeId.Parse(nodeIdPrefix + signal),
                     AttributeId = Attributes.Value,
-                    Value = new DataValue(new Variant(value)),
+                    Value = new DataValue(value),
                 },
             };
             WriteResponse response = await s.WriteAsync(null, nodesToWrite, cts.Token);
@@ -285,6 +312,10 @@ public class OpcUaMachineIO : MonoBehaviour, IMachineIO
         yellowLamp = false;
         redLamp = false;
         state = -1;
+        pusherExtend = false; // valve off: the cylinder spring retracts
+        countPassed = -1;
+        countPushed = -1;
+        faultCode = -1;
     }
 
     void OnDestroy()
