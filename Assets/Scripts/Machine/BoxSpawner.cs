@@ -19,6 +19,18 @@ public class BoxSpawner : MonoBehaviour
     float timer;
     int spawned;
 
+    // Lets a test harness (FaultInjector) change the spacing during Play.
+    // The running countdown is shortened too, so a shorter interval acts at once, not after the old one.
+    public float Interval
+    {
+        get => interval;
+        set
+        {
+            interval = Mathf.Max(0.1f, value);  // guard: 0 would spawn on every frame
+            timer = Mathf.Min(timer, interval);
+        }
+    }
+
     // Gets the signal source. Fail fast: without it the spawner cannot know when the belt moves.
     void Awake()
     {

@@ -100,6 +100,7 @@ public class OperatorPanel : MonoBehaviour
             $"PLC link: {link}\n" +
             $"<size={hudFontSize - 6}>{connectionLabel}</size>\n" +
             $"PLC state: <b>{StateName(io.State)}</b>{FaultSuffix(io.State, io.FaultCode)}\n" +
+            $"Sorted: {io.CountPassed} to good bin · {io.CountPushed} rejected\n" +   // PLC counters, Unity counts nothing
             "\n" +
             $"[S] startButton = {Signal(kb.sKey.isPressed)}\n" +
             $"[X] stopButton = {Signal(kb.xKey.isPressed)}\n" +

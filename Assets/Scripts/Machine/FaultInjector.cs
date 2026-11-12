@@ -1,0 +1,108 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+// Fault injector (test harness): injects disturbances into the PLANT MODEL so the PLC's fault handling can be shown.
+// It writes no PLC signal and does not use IMachineIO: how the machine reacts is decided by the PLC alone.
+//   D = dense infeed on/off: boxes too close to be tracked one by one (the PLC should go to FAULT SPACING)
+//   C = clear the belt: every box rises, shrinks and is removed (the "operator" clears the machine); also ends dense infeed
+// Kept apart from OperatorPanel on purpose: the panel models the real operator buttons; this does not exist on a real machine.
+public class FaultInjector : MonoBehaviour
+{
+    [SerializeField] BoxSpawner spawner;
+    // Dense infeed = "spawn as soon as the spot is free": the spawner retries every 0.1 s (5 cm of belt travel), so boxes
+    // arrive nearly touching (double feed) and the next box reaches the eye while a red one still travels to the plate -> SPACING.
+    // A tuned interval (0.5 s, 0.62 s) did not work: when a try found the spot still occupied (a new box slips briefly
+    // before it reaches belt speed), the spawner waited a whole interval more and the spacing doubled.
+    // A constant, not an Inspector field: it is a physical limit, not a setting (and Inspector values hide code changes).
+    const float DenseInterval = 0.1f;
+    [SerializeField] float clearDuration = 1f;    // s for a box to rise and shrink away
+    [SerializeField] float clearRise = 1f;        // m
+    [SerializeField] int labelFontSize = 20;
+
+    bool dense;
+    float savedInterval;   // the spawner's interval before dense infeed was switched on
+    GUIStyle labelStyle;
+
+    // Fail fast: without the spawner neither key can do anything.
+    void Awake()
+    {
+        if (spawner == null)
+        {
+            Debug.LogError($"{name}: Spawner is not set. Component disabled.", this);
+            enabled = false;
+        }
+    }
+
+    // Reads the two demo keys; acts only on the press, never every frame.
+    void Update()
+    {
+        var kb = Keyboard.current;
+        if (kb == null) return;
+
+        if (kb.dKey.wasPressedThisFrame) SetDense(!dense);
+        if (kb.cKey.wasPressedThisFrame) ClearBoxes();
+    }
+
+    // Switches dense infeed on (remembering the normal interval) or off (restoring it).
+    void SetDense(bool on)
+    {
+        if (on == dense) return;
+        if (on)
+        {
+            savedInterval = spawner.Interval;
+            spawner.Interval = DenseInterval;
+        }
+        else
+        {
+            spawner.Interval = savedInterval;
+        }
+        dense = on;
+    }
+
+    // Ends dense infeed and removes every box in the scene with a short rise-and-shrink animation.
+    void ClearBoxes()
+    {
+        SetDense(false);  // otherwise the belt would fill up again right after Reset + Start
+        foreach (BoxColour box in FindObjectsByType<BoxColour>(FindObjectsSortMode.None))
+            StartCoroutine(RiseAndVanish(box));
+    }
+
+    // Animates one box upwards while shrinking it, then destroys it.
+    // The collider is switched off at once: the beam and the colour sensor see a free belt immediately,
+    // so the PLC accepts the Reset without waiting for the animation.
+    IEnumerator RiseAndVanish(BoxColour box)
+    {
+        GameObject go = box.gameObject;
+        Destroy(box);  // no longer a "box": a second C press, the sensors and BinSink ignore it from now on
+        if (go.TryGetComponent(out Rigidbody rb)) rb.isKinematic = true;  // physics off: the animation moves it
+        if (go.TryGetComponent(out Collider col)) col.enabled = false;     // out of the beam at once
+
+        Vector3 startPos = go.transform.position;
+        Vector3 startScale = go.transform.localScale;
+        for (float t = 0f; t < clearDuration; t += Time.deltaTime)
+        {
+            if (go == null) yield break;  // already removed (e.g. a BinSink timer fired)
+            float k = t / clearDuration;
+            go.transform.position = startPos + Vector3.up * (clearRise * k);
+            go.transform.localScale = startScale * (1f - k);
+            yield return null;
+        }
+        if (go != null) Destroy(go);
+    }
+
+    // Small label bottom-left while dense infeed is on, so a viewer knows the disturbance is deliberate.
+    // Display only: OnGUI may run several times per frame and must not change state.
+    void OnGUI()
+    {
+        if (!dense) return;
+        if (labelStyle == null)
+            labelStyle = new GUIStyle(GUI.skin.label) { fontSize = labelFontSize, richText = true };
+
+        string text = "<color=#FFC107>Fault injection: dense infeed</color>  [D] off, [C] clear belt";
+        Vector2 size = labelStyle.CalcSize(new GUIContent(text));
+        float y = Screen.height - size.y - 30f;
+        GUI.Box(new Rect(10, y - 10, size.x + 30, size.y + 20), GUIContent.none);
+        GUI.Label(new Rect(25, y, size.x + 10, size.y), text, labelStyle);
+    }
+}
