@@ -7,6 +7,13 @@ PLC bugs are found in simulation before any hardware exists.
 
 ## Bugs found in virtual commissioning
 
+### A normal Stop sent a red box into the good bin: time-based tracking (2026-11-12)
+- **Found by:** code review while writing the test plan, then confirmed by test T7 (PLC only) and live in the plant model (B6).
+- **Symptom:** Stop pressed while a red box travelled from the photo-eye to the pusher; after Start the pusher never extended and the box reached the good bin.
+- **Cause (two parts):** the sorter aborted its sequence whenever the conveyor was not RUNNING, so it could not tell a normal Stop from an E-stop or a fault. And box tracking used a timer that counts real time, so even a kept sequence would have pushed at the wrong moment after a pause.
+- **Fix:** a normal Stop now pauses the sorting sequence (the valve keeps its state; only the E-stop removes energy), while E-stop and FAULT still abort it. The timer was replaced by a virtual encoder: belt running time that only grows while the belt moves.
+- **Lesson:** this is exactly why real sortation lines track boxes with an encoder instead of a timer: an encoder stops counting when the belt stops.
+
 ### SPACING faults in normal flow: a bug in the plant model, not in the PLC (2026-11-12)
 - **Symptom:** at a nominal feed rate (one box every 3 s) the machine went to FAULT (code SPACING) after a few red boxes.
 - **Cause:** the simulated infeed counted real time, also while the PLC held the belt during a push (~2 s per red box). Every push shortened the gap to the next box until two boxes were between the photo-eye and the pusher. The PLC reacted exactly as designed: it detected the violated operating condition and stopped safely instead of sorting wrong.

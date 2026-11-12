@@ -228,7 +228,7 @@ Purpose: document the known gap; the fix is a separate step.
 2. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING). Write `colourCode := 1`, then `colourCode := 0`. Write `photoEye := TRUE` and leave it (box stops in the beam). Look: WAIT_POSITION.
 3. Within 5 s, write `eStop := TRUE`. Then `eStop := FALSE`, press `resetButton`, start the conveyor.
 4. Wait 10 s in RUNNING. Look: `pusherExtend` never TRUE, `sorter.step` stays IDLE. In the real machine this red box would reach the good bin.
-5. Write `photoEye := FALSE`. Write `sorter.positionDelay := T#800MS`.
+5. Write `photoEye := FALSE`. Write `sorter.positionDelay := T#650MS` (restore the commissioned value, finding #8; a value written online stays until the next download).
 
 Expected: FAIL (known gap T6). Result: FAIL
 
@@ -238,9 +238,29 @@ Purpose: same root as T6, found in code review: `FB_Sorter` section 6 sets `step
 2. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING). Write `colourCode := 1`, then `colourCode := 0`. Write `photoEye := TRUE`, then `photoEye := FALSE` (the box passed the beam and travels to the plate). Look: WAIT_POSITION.
 3. Within 5 s, press `stopButton`. Look: STOPPED, `sorter.step` = IDLE, `sorter.boxCount` = 0.
 4. Write `startButton := TRUE`, then `startButton := FALSE`, wait 3 s (`state` = RUNNING). Wait 10 s. Look: `pusherExtend` never TRUE. In the real machine the red box passes the plate into the good bin.
-5. Write `sorter.positionDelay := T#800MS`.
+5. Write `sorter.positionDelay := T#650MS` (restore the commissioned value, finding #8; a value written online stays until the next download).
 
 Expected (prediction): FAIL. Result: FAIL as expected
+
+**Retest after the fix (2026-11-12, finding #5: a normal Stop PAUSES the sorter, `travelTime` = virtual encoder that grows only while the belt runs):**
+1-2. As above (`positionDelay` 5 s, red box, photo-eye edge, WAIT_POSITION).
+3. Within 5 s, press `stopButton`. Look: STOPPED, `sorter.step` STAYS WAIT_POSITION, `sorter.travelTime` stops growing.
+4. Start, wait for the 3 s warning. Look: after the REMAINING delay, `sorter.step` = EXTEND, `pusherExtend` TRUE.
+5. Restore `sorter.positionDelay := T#650MS`.
+
+Result: PASS (2026-11-12)
+
+### T7b Normal Stop while the pusher extends (new with the fix of finding #5)
+Purpose: a normal Stop does not remove energy (only the E-stop does): the valve stays ON, the sequence is paused, not aborted.
+1. As T2 up to EXTEND (`pusherExtend` TRUE, `motorOn` FALSE).
+2. Press `stopButton`. Look: STOPPED, `sorter.step` stays EXTEND, `pusherExtend` stays TRUE.
+3. Write `pusherRetracted := FALSE` + `pusherExtended := TRUE` (one Ctrl+F7). Look: `sorter.step` does NOT change (paused).
+4. Start, wait for the 3 s warning. Look: `sorter.step` = RETRACT, `pusherExtend` FALSE.
+5. Write `pusherExtended := FALSE` + `pusherRetracted := TRUE`. Look: `countPushed` +1, `sorter.step` = IDLE.
+
+Regression with the same download: T2 (normal push) and T5 (E-stop during a push still aborts: step IDLE, valve off) unchanged.
+
+Result: PASS (2026-11-12), T2 + T5 regression PASS
 
 ### End of Part A
 Online > Reset Warm (restores `maxBlockedTime` and `positionDelay`, clears all hand-written values). Then Debug > Start.
@@ -250,7 +270,7 @@ Online > Reset Warm (restores `maxBlockedTime` and `positionDelay`, clears all h
 ## Part B: live plant model (Unity + OPC UA)
 
 ### Part B setup
-1. Part A done; PLC freshly Reset Warm + Start.
+1. Part A done; PLC freshly Reset Warm + Start. **Check the parameters online before Play:** `sorter.positionDelay` = T#650MS, `sorter.maxBlockedTime` = T#1S. Values written by hand in Part A (5 s, 30 s) stay until a Reset Warm or download; forgetting this twice gave false results (F2 on 2026-11-11, B6 retest on 2026-11-12).
 2. Unity: Play. Look: HUD "CONNECTED", state STOPPED.
 3. BoxSpawner (Inspector): `spawning` ON, `interval` 3, `redChance` 0.5 unless a test says otherwise. Spawner values can be changed during Play.
 4. Keep the Unity Console visible (KillPlane warnings = lost boxes).
@@ -310,6 +330,8 @@ Result: The red box got in to the good box bin as expected
 
 Expected (prediction, as T7): reaches the end bin. Result: reaches the end bin just like B5 as expected
 
+**Retest after the fix of finding #5 (2026-11-12):** (a) X right after a red box passes the eye, wait, S: after the 3 s warning the box travels the remaining way and is pushed into the chute. (b) X while the pusher extends, S: the box goes into the chute, the pusher retracts after Start. Result: PASS. (A first attempt failed because `positionDelay` was still 5 s from T7: the red box passed the plate, then SPACING; a test-setup error, not a code error. Part B setup now checks the parameters.)
+
 ---
 
 ## Results summary
@@ -337,6 +359,8 @@ Expected (prediction, as T7): reaches the end bin. Result: reaches the end bin j
 | T5 E-stop during push | PASS | PASS | Aborted push not counted, finding #1 |
 | T6 box in beam after E-stop | FAIL (known gap) | FAIL | As expected, finding #4 |
 | T7 Stop during WAIT_POSITION | FAIL (prediction) | FAIL | Prediction confirmed, finding #5 |
+| T7 retest after fix #5 | PASS | PASS | Step stays WAIT_POSITION while stopped; EXTEND after the remaining delay (2026-11-12) |
+| T7b Stop while extending (new) | PASS | PASS | Valve stays ON, sequence paused; T2 + T5 regression PASS |
 | B0 normal flow 20 boxes | PASS | PASS (sorting) | 0 wrong sorts, 0 false faults at interval 5; 9 pushed red boxes lost (#8); SPACING at interval 3 caused by the spawner (#7); BinSink bug fixed (#6) |
 | B1 SPACING live | PASS | PASS | |
 | B2 jam live | PASS | PASS | Box made kinematic without pausing Unity |
@@ -344,6 +368,7 @@ Expected (prediction, as T7): reaches the end bin. Result: reaches the end bin j
 | B4 touching boxes | no wrong sort | PASS | 0 wrong sorts; reaction SPACING |
 | B5 E-stop during push live | PASS | PASS (E-stop) / FAIL (sorting) | The red box in front of the plate reached the GOOD bin after restart (#4 confirmed live) |
 | B6 Stop during travel live | FAIL (prediction) | FAIL | Red box reached the good bin (#5 confirmed live) |
+| B6 retest after fix #5 | PASS | PASS | Stop during travel and during extend: box pushed into the chute after Start (2026-11-12) |
 
 ## Findings log
 One row per FAIL or surprise. These feed the README section "Bugs found in virtual commissioning".
@@ -354,7 +379,7 @@ One row per FAIL or surprise. These feed the README section "Bugs found in virtu
 | 2 | F5 discussion (code review, not run) | Sensor chatter: a flickering `colourCode` (1-0-1 under one box) or `photoEye` (two edges for one box in IDLE) creates a phantom FIFO entry or consumes one too many. The FIFO shifts by one and a later red box can be sorted as green into the good bin, with NO fault. | Implausible sensor signals are detected and lead to FAULT (decision 26) | Every rising edge counts as a new box; no input debounce, no plausibility check (min time between edges ~0.6 s, max boxes between the sensors). | Predicted, not tested. Planned for the fault-scenarios milestone (sensor failure): F7 test + debounce or plausibility check. |
 | 3 | F6 | FAULT (photo-eye blocked) -> E-stop -> release -> Reset with `photoEye` still TRUE: state STOPPED, `sorter.fault` cleared. The FAULT exit condition "photo-eye free" was bypassed through the E-stop path. | Reset from FAULT only with a free photo-eye, also when an E-stop came in between (decision 27 addition) | The ESTOP branch of `resetAccepted` checks only `NOT eStop`; `clearFault := resetAccepted` then clears the fault latch. | CONFIRMED 2026-11-12 (predicted by code review). Options: A one Reset needs both conditions; B (recommended) E-stop reset clears only the E-stop, the machine falls back to FAULT and needs its own Reset. Decide in the findings review. |
 | 4 | T6 | Red box sitting in the beam during an E-stop: after release, Reset and Start the pusher never extends; the box would reach the good bin. | Every red box is pushed | No new photo-eye edge after restart; FB_Sorter section 6 aborts the sequence (`step := IDLE`) when `enable` drops, and the Reset clears the FIFO. | CONFIRMED 2026-11-12 (known gap). Also live in B5: a red box reached the good bin. Same root as #5. Fix options for the findings review, incl. his idea: accept the E-stop Reset only with a free photo-eye. |
-| 5 | T7 | Normal Stop while a red box travels from the eye to the plate (WAIT_POSITION): after Start the pusher never extends; the box would reach the good bin. | A normal Stop keeps every box's handling (decision 27b keeps the FIFO, but the box in progress is lost) | FB_Sorter section 6 sets `step := IDLE` whenever `enable` drops; the box's FIFO entry was already read. | CONFIRMED 2026-11-12 (predicted by code review). Also live in B6. Same root as #4. |
+| 5 | T7 | Normal Stop while a red box travels from the eye to the plate (WAIT_POSITION): after Start the pusher never extends; the box would reach the good bin. | A normal Stop keeps every box's handling (decision 27b keeps the FIFO, but the box in progress is lost) | FB_Sorter section 6 sets `step := IDLE` whenever `enable` drops; the box's FIFO entry was already read. | CONFIRMED 2026-11-12 (predicted by code review). Also live in B6. Same root as #4. FIXED 2026-11-12 (his decision, option A): FB_Sorter distinguishes `abort` (ESTOP/FAULT, from FB_Conveyor `abortSequence`: abort + valve off) from a normal Stop (`enable` FALSE only: pause, valve keeps its state); `positionTimer` (TON, real time) replaced by `travelTime`, a virtual encoder that grows only while the belt runs. Retest T7, T7b, T2, T5, B6: PASS. Rejected: B save the remaining time and restart the TON (patchy), C delay the Stop until the push is done (belt keeps running after Stop). |
 | 6 | B0 setup | Console: "[BinSink] Chute_Bin / Bin_End / KillPlane needs a Collider with Is Trigger = ON" although each has a trigger; BinSink disabled itself, boxes were never removed. | BinSink accepts an object with a solid collider plus a trigger volume | `Awake` used `GetComponent<Collider>()`, which returns only the FIRST collider (the solid MeshCollider of the bin). | FIXED 2026-11-12 during the test: check all colliders (`GetComponents`). Unity code, not PLC. |
 | 7 | B0 | SPACING fault in normal flow at spawner interval 3 s. | No fault at nominal flow | Plant model: the spawner keeps its timer running while the belt is held (~2 s per push), so box spacing shrinks after every red box until the operating condition is violated. The PLC reacted correctly (decision 26). | FIXED 2026-11-12 (his decision, option A): BoxSpawner counts its interval only while `MotorOn` is TRUE (infeed modelled as coupled to the main belt motor). Retest by him: interval 3, redChance 0.5, ~20 boxes: no FAULT, constant spacing, no lost box; after Stop no new box spawned. Rejected: B gap check in the spawner (control logic in Unity), D accept interval 5. Later option: C, PLC drives the infeed with its own output (as on real lines). |
 | 8 | B0 | 9 pushed red boxes fell past the chute into the KillPlane instead of the chute bin (about half of the red boxes). | Every pushed box lands in the chute bin | MEASURED 2026-11-12 with `SortDiagnostics.cs` (10 red boxes, interval 5): geometry is right (beam -> plate centre 25 cm + half box 15 cm = 40 cm = 800 ms). The `pusherExtend` command reached Unity 900-1000 ms after the beam cut: 100-200 ms simulation I/O latency (OPC UA write + PLC cycle + subscription ~100 ms + physics step). Box offset at the command +5.7 to +10.0 cm, matching latency x 0.5 m/s; slide after belt stop +0.3 cm. Boxes with final offset >= 10 cm were lost (4 of 10), <= 9.3 cm landed. | FIXED 2026-11-12 (his decision, option A): `positionDelay` 800 -> 650 ms (compensates the measured dead time). Verified: 650 via Write Values, 30 red boxes, 0 lost; then FB_Sorter default changed, downloaded; logged sample: command 820-880 ms, offset +1.0 to +4.0 cm (>= 6 cm margin). Diagnostics component disabled in the scene. Rejected for now: B lower the OPC UA publishing interval (only if A is not enough). README entry written. |
