@@ -7,6 +7,19 @@ PLC bugs are found in simulation before any hardware exists.
 
 ## Bugs found in virtual commissioning
 
+### An E-stop sent the box being pushed into the good bin (2026-11-12)
+- **Found by:** test T6 (PLC only) and live in the plant model (B5).
+- **Symptom:** E-stop while a red box was in front of the pusher; after release, Reset and Start the pusher never extended and the box reached the good bin.
+- **Cause:** on an E-stop or fault the sorter reset its sequence and forgot the box it was handling.
+- **Fix:** the E-stop still removes energy at once (valve off, the spring retracts the cylinder), but the sequence is kept; after Reset and Start the push is repeated.
+- **Design rule behind it:** the box in progress is always red or unknown, so pushing it later is always the safe direction. A wrong reject costs little; a wrong pass reaches the customer.
+
+### A fault could be cleared through the E-stop path (2026-11-12)
+- **Found by:** code review while writing the test plan, confirmed by test F6.
+- **Symptom:** a FAULT may only be reset when the photo-eye is free. FAULT, then E-stop, release, Reset: the machine went to STOPPED and the fault was cleared although the beam was still blocked.
+- **Cause:** one Reset signal cleared both the E-stop and the fault latch, and the E-stop path did not check the photo-eye.
+- **Fix:** each stop needs its own Reset. The E-stop Reset clears only the E-stop; a pending fault brings the machine back to FAULT, which needs its own Reset with a free beam.
+
 ### A normal Stop sent a red box into the good bin: time-based tracking (2026-11-12)
 - **Found by:** code review while writing the test plan, then confirmed by test T7 (PLC only) and live in the plant model (B6).
 - **Symptom:** Stop pressed while a red box travelled from the photo-eye to the pusher; after Start the pusher never extended and the box reached the good bin.
