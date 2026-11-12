@@ -119,6 +119,57 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &78587170
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 78587172}
+  - component: {fileID: 78587171}
+  m_Layer: 0
+  m_Name: Diagnostics
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &78587171
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 78587170}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56444463821e6e147a119a5d20ecc7ac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ConveyorTwin::SortDiagnostics
+  machineIOSource: {fileID: 247809678}
+  beamStart: {fileID: 1829024157}
+  beamEnd: {fileID: 1058209490}
+  plate: {fileID: 1829024156}
+  belt: {fileID: 1829024155}
+  stoppedSpeed: 0.01
+  trackTimeout: 3
+--- !u!4 &78587172
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 78587170}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.37681, y: 0.46289, z: -0.5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &110613695
 GameObject:
   m_ObjectHideFlags: 0
@@ -1486,6 +1537,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!4 &1829024155 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1651391534696973710, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
+  m_PrefabInstance: {fileID: 1058209487}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1829024156 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2256536489583719427, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
+  m_PrefabInstance: {fileID: 1058209487}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1829024157 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -4816006867774755388, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
+  m_PrefabInstance: {fileID: 1058209487}
+  m_PrefabAsset: {fileID: 0}
 --- !u!114 &1841548042
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1719,3 +1785,4 @@ SceneRoots:
   - {fileID: 1058209487}
   - {fileID: 110613697}
   - {fileID: 1495932691}
+  - {fileID: 78587172}
