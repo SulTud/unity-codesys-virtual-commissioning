@@ -135,7 +135,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &78587171
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -199,8 +199,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3526253807cbd03448f008daeda7c4ff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ConveyorTwin::BoxSpawner
+  machineIOSource: {fileID: 247809678}
   spawning: 1
-  interval: 0.7
+  interval: 5
   redChance: 1
   boxSize: 0.3
 --- !u!4 &110613697

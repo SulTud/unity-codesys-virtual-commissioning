@@ -7,6 +7,12 @@ PLC bugs are found in simulation before any hardware exists.
 
 ## Bugs found in virtual commissioning
 
+### SPACING faults in normal flow: a bug in the plant model, not in the PLC (2026-11-12)
+- **Symptom:** at a nominal feed rate (one box every 3 s) the machine went to FAULT (code SPACING) after a few red boxes.
+- **Cause:** the simulated infeed counted real time, also while the PLC held the belt during a push (~2 s per red box). Every push shortened the gap to the next box until two boxes were between the photo-eye and the pusher. The PLC reacted exactly as designed: it detected the violated operating condition and stopped safely instead of sorting wrong.
+- **Fix:** the infeed is modelled as coupled to the main belt motor; it only advances while `motorOn` is TRUE, so the spacing stays constant. On a real line the PLC would drive the infeed with its own output.
+- **Lesson:** the simulation model needs testing too. A fault in a virtual commissioning run must first be isolated (PLC, communication or plant model) before the PLC code is changed.
+
 ### Pusher hit red boxes past their centre: I/O latency, not geometry (2026-11-12)
 - **Symptom:** about half of the pushed red boxes hit the edge of the chute and fell out of the machine.
 - **Measured, not guessed:** a temporary measuring script in Unity (`SortDiagnostics`, it only reads signals and never writes one) logged, for each push, the time from the photo-eye beam cut to the PLC's `pusherExtend` command and the box position relative to the pusher plate centre.

@@ -1,23 +1,41 @@
 using UnityEngine;
 
-// Upstream feeder: drops red or green boxes onto the belt at a fixed interval.
+// Upstream feeder: drops red or green boxes onto the belt at a fixed spacing.
 // Part of the plant model, not the machine: the PLC does not control it.
+// Modelled as an infeed coupled to the main belt motor: it only advances while motorOn is TRUE,
+// so box spacing stays constant when the PLC holds the belt (finding #7). A real line would
+// let the PLC run the infeed with its own output; that is a later option.
 public class BoxSpawner : MonoBehaviour
 {
+    [SerializeField] MonoBehaviour machineIOSource;  // read-only use: MotorOn (same as ConveyorBelt)
     [SerializeField] bool spawning = true;
-    [SerializeField] float interval = 3f;           // s; at 0.5 m/s gives 1.5 m spacing
+    [SerializeField] float interval = 3f;           // s of BELT RUNNING time; at 0.5 m/s gives 1.5 m spacing
     [SerializeField] [Range(0f, 1f)] float redChance = 0.5f;
     [SerializeField] float boxSize = 0.3f;
     // No lifetime: a timed Destroy also removed boxes still on the belt and desynced the PLC FIFO.
     // Boxes are removed by BinSink when they reach a bin.
 
+    IMachineIO io;
     float timer;
     int spawned;
 
-    // Counts down and spawns when the interval has passed.
+    // Gets the signal source. Fail fast: without it the spawner cannot know when the belt moves.
+    void Awake()
+    {
+        io = machineIOSource as IMachineIO;
+        if (io == null)
+        {
+            Debug.LogError($"{name}: Machine IO Source is empty or is not an IMachineIO. Component disabled.", this);
+            enabled = false;
+        }
+    }
+
+    // Counts down only while the belt runs and spawns when the interval has passed.
+    // Counting real time instead let boxes pile up behind every push (~2 s belt hold each).
     void Update()
     {
         if (!spawning) return;
+        if (!io.MotorOn) return;   // infeed stands still with the main belt (also on comms loss: MotorOn = false)
 
         timer -= Time.deltaTime;
         if (timer > 0f) return;
