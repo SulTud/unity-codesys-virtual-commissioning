@@ -1,0 +1,15 @@
+# Black-box PLC tests over OPC UA (decision 40). Run from this folder: uv run pytest
+[project]
+name = "conveyortwin-plc-tests"
+version = "0.1.0"
+description = "Automated black-box tests of the ConveyorPLC program over OPC UA"
+requires-python = "==3.13.*"   # one fixed Python minor version: same behaviour on every run
+dependencies = [
+    "asyncua",          # OPC UA client library
+    "pytest",           # test runner
+    "pytest-asyncio",   # lets pytest run async test functions
+]
+
+[tool.uv]
+package = false                 # a test project, not a library to install
+exclude-newer = "2026-11-01T00:00:00Z"   # supply chain: only releases at least ~2 weeks old (same idea as the Blender MCP setup)

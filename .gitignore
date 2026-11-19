@@ -115,6 +115,12 @@ opcua-credentials.json.meta
 **/pki/
 *.pfx
 *.key
+*.pem
+
+# Python tests (tests/): virtual environment and caches are rebuilt by `uv sync`; pyproject.toml + uv.lock are source
+/tests/.venv/
+__pycache__/
+.pytest_cache/
 
 # NuGetForUnity: only Assets/packages.config is committed, DLLs are restored on project open
 /[Aa]ssets/[Pp]ackages/
