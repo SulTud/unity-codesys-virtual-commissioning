@@ -12,6 +12,7 @@ dependencies = [
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"   # silences a pytest-asyncio warning; the current tests are synchronous
+markers = ["slow: long runs (100-box flow, ~4 min); skip with -m \"not slow\""]
 
 [tool.uv]
 package = false                 # a test project, not a library to install

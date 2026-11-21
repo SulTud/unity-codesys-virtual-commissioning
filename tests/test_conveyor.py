@@ -7,8 +7,8 @@ No box and no pusher are involved, so no plant simulation is needed here.
 Run from the tests folder:  uv run pytest -v
 
 File map (each block below starts with a "--- N." comment):
-  0. Imports and timing of the start warning
-  1. Helpers: start the machine, measure the start warning
+  0. Imports and timing tolerances (start_machine comes from plant.py)
+  1. Helper: measure the start warning
   2. A0.1 start warning, then run
   3. A0.2 Stop while running
   4. A0.3 Stop dominates Start
@@ -18,28 +18,23 @@ File map (each block below starts with a "--- N." comment):
   8. A0.7 E-stop during the start warning
 """
 
-# --- 0. Imports and the timing the PLC promises ---
-from plc import ESTOP, RESPONSE_TIMEOUT, RUNNING, STARTING, STOPPED, Plc
+# --- 0. Imports and the timing tolerances ---
+from plant import start_machine
+from plc import ESTOP, RESPONSE_TIMEOUT, RUNNING, START_WARNING, STARTING, STOPPED, Plc
 
-START_WARNING = 3.0  # s, yellow blinking before the motor starts (FB_Conveyor stateTimer)
 WARNING_TOLERANCE = 0.3  # s, polling (50 ms) + OPC UA read time on both ends of the measurement
 NO_CHANGE_TIME = 1.0  # s, how long "nothing happens" is watched after a refused command
 
 ALL_OFF = {"motorOn": False, "redLamp": False, "yellowLamp": False, "greenLamp": False}
 
 
-# --- 1. Helpers used by several tests ---
+# --- 1. Helper: like plant.start_machine, but also returns how long the start warning lasted (s) ---
 def start_and_measure_warning(plc: Plc) -> float:
-    """Press Start, wait for STARTING then RUNNING; return how long the start warning lasted (s)."""
+    """Press Start, wait for STARTING then RUNNING; return the time between the two."""
     plc.pulse("startButton")
     t_starting = plc.wait_for("state", STARTING)
     t_running = plc.wait_for("state", RUNNING, timeout=START_WARNING + RESPONSE_TIMEOUT)
     return t_running - t_starting
-
-
-def start_machine(plc: Plc) -> None:
-    """Bring the machine to RUNNING (precondition of several tests)."""
-    start_and_measure_warning(plc)
 
 
 # --- 2. A0.1 Start warning, then run ---

@@ -10,8 +10,8 @@ File map (each block below starts with a "--- N." comment):
   0. Imports
   1. Connection settings: server address, node name prefix, credentials file
   2. Server certificate pinning: the one server certificate we accept
-  3. Signals: the black-box contract with the PLC (names, idle values, state values)
-  4. Timing constants
+  3. Signals: the black-box contract with the PLC (names, idle values, state/colour/fault values)
+  4. Timing: PLC parameters the tests rely on + test-side timing
   5. Loaders: pinned server certificate + credentials (also used by smoke_connect.py)
   6. class Plc: connect and close
   7. Plc: read, snapshot, write, pulse (one action, no waiting)
@@ -50,21 +50,29 @@ READ_ONLY = {  # outputs the PLC writes; the tests only read them (Symbol Config
     "motorOn", "redLamp", "yellowLamp", "greenLamp", "state",
     "pusherExtend", "countPassed", "countPushed", "faultCode",
 }
-IDLE_INPUTS = {  # "nothing happening" on the plant side: buttons released, no box, cylinder at home
+IDLE_INPUTS = {  # "nothing happening" on the plant side: buttons released, no box
     "startButton": False,
     "stopButton": False,
     "eStop": False,  # released
     "resetButton": False,
     "photoEye": False,  # beam free
     "colourCode": 0,  # no box under the colour sensor
-    "pusherExtended": False,
-    "pusherRetracted": True,  # cylinder home (Unity's PusherActuator reports this at rest)
+    # pusherExtended / pusherRetracted are NOT here: plant.Cylinder owns them (one writer per signal)
 }
 
 STOPPED, STARTING, RUNNING, ESTOP, FAULT = 0, 1, 2, 3, 4  # E_ConveyorState values in the PLC
 STATE_NAMES = {STOPPED: "STOPPED", STARTING: "STARTING", RUNNING: "RUNNING", ESTOP: "ESTOP", FAULT: "FAULT"}
 
-# --- 4. Timing constants ---
+RED, GREEN = 1, 2  # E_Colour values written to colourCode (0 = no box)
+
+NO_FAULT, SPACING, BOX_TOO_LONG, FIFO_OVERFLOW = 0, 1, 2, 3  # E_FaultCode values read from faultCode
+FAULT_NAMES = {NO_FAULT: "NONE", SPACING: "SPACING", BOX_TOO_LONG: "BOX_TOO_LONG", FIFO_OVERFLOW: "FIFO_OVERFLOW"}
+
+# --- 4. Timing: PLC parameters the tests rely on (defaults after a download) + test-side timing ---
+START_WARNING = 3.0  # s, FB_Conveyor: yellow blinking before the motor starts
+POSITION_DELAY = 0.65  # s, FB_Sorter positionDelay: beam edge -> box at the pusher plate (belt running time)
+MAX_BLOCKED_TIME = 1.0  # s, FB_Sorter maxBlockedTime: beam blocked longer -> FAULT BOX_TOO_LONG
+
 PULSE_TIME = 0.2  # how long a button is "held": many PLC cycles (MainTask 20 ms), so the PLC surely sees the edge
 POLL_PERIOD = 0.05  # how often wait_for / stays / record read the PLC
 RESPONSE_TIMEOUT = 1.0  # max time for a reaction that should be immediate (OPC UA + PLC cycle measured ~0.1-0.2 s)
@@ -102,9 +110,11 @@ def load_credentials() -> tuple[str, str]:
 
 
 def describe(name: str, value: Any) -> str:
-    """Readable value for failure messages: `state` shows its name (2 -> 'RUNNING (2)')."""
+    """Readable value for failure messages: `state` and `faultCode` show their names (2 -> 'RUNNING (2)')."""
     if name == "state" and value in STATE_NAMES:
         return f"{STATE_NAMES[value]} ({value})"
+    if name == "faultCode" and value in FAULT_NAMES:
+        return f"{FAULT_NAMES[value]} ({value})"
     return repr(value)
 
 
@@ -160,7 +170,7 @@ class Plc:
         self._nodes[name].write_value(value, self._write_types[name])
 
     def write_idle_inputs(self) -> None:
-        """Put every plant input to its idle value (buttons released, no box, cylinder home)."""
+        """Put the buttons and sensors to their idle value (released, no box); the reed switches belong to plant.Cylinder."""
         for name, value in IDLE_INPUTS.items():
             self.write(name, value)
 
