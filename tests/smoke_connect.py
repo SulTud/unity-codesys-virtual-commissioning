@@ -4,65 +4,45 @@ Run from the tests folder:  uv run python smoke_connect.py
 
 First run: the server rejects us (our certificate is new) and puts it in
 Quarantined. After it is moved to Trusted in CODESYS, the same run prints `state`.
+It uses the same settings and loaders as the real tests (plc.py), but the plain
+async client and no pytest, so a connection problem shows up here in isolation.
+
+File map (each block below starts with a "--- N." comment):
+  0. Imports: settings + loaders from plc.py, identity from make_cert.py (one source each)
+  1. fail(): stop the script with a clear message
+  2. main(): load certificate + credentials (2a), security settings (2b), connect and read `state` (2c)
+  3. Entry point: start the async main()
 """
 
+# --- 0. Imports: standard library + asyncua; shared settings and loaders come from plc.py ---
 import asyncio
-import hashlib
-import json
 import sys
-from pathlib import Path
 
 from asyncua import Client, ua
 from asyncua.crypto.security_policies import SecurityPolicyAes256Sha256RsaPss
 
 from make_cert import APP_URI, CERT_FILE, KEY_FILE  # one source for the client identity
-
-# --- 1. Settings: same server address and node names as the Unity client (OpcUaMachineIO) ---
-REPO_ROOT = Path(__file__).resolve().parent.parent
-ENDPOINT = "opc.tcp://127.0.0.1:4840"  # 127.0.0.1, not localhost (decision 16)
-NODE_PREFIX = "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG."
-CREDENTIALS_FILE = REPO_ROOT / "opcua-credentials.json"  # git-ignored, shared with Unity (decision 41)
-
-# --- 2. Server certificate pinning (decision 41): the exact certificate we expect, never trust-on-first-use ---
-SERVER_THUMBPRINT = "6DBB01726F320135B8BCC14B3E2F797D290AAC1C"  # checked 2026-10 in UaExpert/CODESYS
-SERVER_CERT_DIR = REPO_ROOT / "pki/trusted/certs"  # Unity's trust store (git-ignored); found by thumbprint, so no PC name in code
+from plc import ENDPOINT, NODE_PREFIX, PlcSetupError, load_credentials, load_pinned_server_cert
 
 
+# --- 1. fail(): print the reason and stop ---
 def fail(message: str) -> None:
     """Print an error and stop with exit code 1."""
     print(f"STOPPED: {message}", file=sys.stderr)
     sys.exit(1)
 
 
-def load_pinned_server_cert() -> bytes:
-    """Find the server certificate by its thumbprint and refuse it unless the file content really has it.
-
-    The file name only helps to find the candidate; the trusted fact is the SHA-1 of the bytes.
-    """
-    candidates = list(SERVER_CERT_DIR.glob(f"*[[]{SERVER_THUMBPRINT}[]].der"))  # name pattern "... [THUMBPRINT].der"
-    if len(candidates) != 1:
-        fail(f"expected exactly one server certificate with thumbprint {SERVER_THUMBPRINT} in {SERVER_CERT_DIR}, found {len(candidates)}")
-    der = candidates[0].read_bytes()
-    thumbprint = hashlib.sha1(der).hexdigest().upper()  # OPC UA thumbprint = SHA-1 of the DER bytes
-    if thumbprint != SERVER_THUMBPRINT:  # a renamed or swapped file is caught here
-        fail(f"server certificate thumbprint {thumbprint} is not the pinned {SERVER_THUMBPRINT}")
-    return der
-
-
-def load_credentials() -> tuple[str, str]:
-    """Read user name and password from the ignored credentials file. The password is never printed."""
-    if not CREDENTIALS_FILE.is_file():
-        fail(f"credentials file not found: {CREDENTIALS_FILE}")
-    data = json.loads(CREDENTIALS_FILE.read_text(encoding="utf-8"))
-    return data["username"], data["password"]
-
-
+# --- 2. main(): load (2a), build the secure client (2b), connect and read `state` (2c) ---
 async def main() -> None:
     """Connect with Sign & Encrypt + user login, read `state`, disconnect."""
-    server_cert = load_pinned_server_cert()
-    username, password = load_credentials()
+    # --- 2a. Pinned server certificate + credentials; a missing file stops here with a clear reason ---
+    try:
+        server_cert = load_pinned_server_cert()
+        username, password = load_credentials()
+    except PlcSetupError as error:
+        fail(str(error))
 
-    # --- 3. Connection settings: our identity, the pinned server, the user login ---
+    # --- 2b. Connection settings: our identity, the pinned server, the user login ---
     client = Client(ENDPOINT)
     client.application_uri = APP_URI  # must match the URI inside our certificate
     client.set_user(username)
@@ -75,7 +55,7 @@ async def main() -> None:
         mode=ua.MessageSecurityMode.SignAndEncrypt,
     )
 
-    # --- 4. Connect, read one signal, disconnect ("async with" closes the session even on errors) ---
+    # --- 2c. Connect, read one signal, disconnect ("async with" closes the session even on errors) ---
     try:
         async with client:
             state = await client.get_node(NODE_PREFIX + "state").read_value()
@@ -87,5 +67,6 @@ async def main() -> None:
         sys.exit(1)
 
 
+# --- 3. Entry point (like C# Main()): run the async main() until it finishes ---
 if __name__ == "__main__":
     asyncio.run(main())

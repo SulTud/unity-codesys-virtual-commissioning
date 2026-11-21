@@ -10,6 +10,9 @@ dependencies = [
     "pytest-asyncio",   # lets pytest run async test functions
 ]
 
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"   # silences a pytest-asyncio warning; the current tests are synchronous
+
 [tool.uv]
 package = false                 # a test project, not a library to install
 exclude-newer = "2026-11-01T00:00:00Z"   # supply chain: only releases at least ~2 weeks old (same idea as the Blender MCP setup)

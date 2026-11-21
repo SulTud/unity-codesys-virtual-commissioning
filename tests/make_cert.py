@@ -5,8 +5,18 @@ Run from the tests folder:  uv run python make_cert.py
 It refuses to run if a certificate already exists (decision 43): the client
 identity must never change silently, because CODESYS only trusts the exact
 certificate that was moved from Quarantined to Trusted.
+File map (each block below starts with a "--- N." comment):
+  0. Imports: Python standard library + asyncua's certificate generator
+  1. Settings: file paths and the identity written into the certificate
+  2. fail(): stop the script with a clear message
+  3. check_files_are_ignored(): ask git that the secret files will never be committed
+  4. check_no_existing_certificate(): refuse to overwrite an existing identity
+  5. create_certificate(): make key + certificate, write both files
+  6. print_summary(): show the thumbprint to compare in CODESYS
+  7. Main: the order in which 3 -> 4 -> 5 -> 3 -> 6 run
 """
 
+# --- 0. Imports: standard library (paths, git call, host name) + crypto libraries ---
 import socket
 import subprocess
 import sys
@@ -34,12 +44,14 @@ APP_URI = f"urn:{HOST_NAME}:ConveyorTwin:PythonTests"  # the client must use thi
 VALID_DAYS = 365  # same lifetime as the Unity client certificate
 
 
+# --- 2. fail(): print the reason and stop; used by every check below ---
 def fail(message: str) -> None:
     """Print an error and stop with exit code 1, so nothing is half done."""
     print(f"STOPPED: {message}", file=sys.stderr)
     sys.exit(1)
 
 
+# --- 3. Security check: both secret files must be ignored by git, otherwise stop (fail closed) ---
 def check_files_are_ignored() -> None:
     """Security check: refuse to write secrets to a path that git would commit.
 
@@ -56,6 +68,7 @@ def check_files_are_ignored() -> None:
             fail(f"git does not ignore {path} (exit code {result.returncode}). Nothing was written.")
 
 
+# --- 4. Overwrite guard: if a key or certificate already exists, stop and change nothing ---
 def check_no_existing_certificate() -> None:
     """Decision 43: never overwrite an existing identity.
 
@@ -71,6 +84,7 @@ def check_no_existing_certificate() -> None:
         )
 
 
+# --- 5. Create: private key -> self-signed certificate -> write client_key.pem + client_cert.der ---
 def create_certificate() -> x509.Certificate:
     """Generate the key pair and the self-signed client certificate, write both files.
 
@@ -96,6 +110,7 @@ def create_certificate() -> x509.Certificate:
     return certificate
 
 
+# --- 6. Summary: print subject, URI, expiry and thumbprint for the CODESYS comparison ---
 def print_summary(certificate: x509.Certificate) -> None:
     """Print what the user must compare in CODESYS before trusting the certificate."""
     thumbprint = certificate.fingerprint(hashes.SHA1()).hex().upper()  # OPC UA "thumbprint" = SHA-1 of the DER bytes
@@ -108,7 +123,7 @@ def print_summary(certificate: x509.Certificate) -> None:
     print("compare this thumbprint before moving the certificate to Trusted.")
 
 
-# --- Main: checks first, then create, then show the thumbprint ---
+# --- 7. Main (like C# Main()): checks first, then create, then check again, then show the thumbprint ---
 if __name__ == "__main__":
     check_files_are_ignored()  # security check 1 (before creating)
     check_no_existing_certificate()
