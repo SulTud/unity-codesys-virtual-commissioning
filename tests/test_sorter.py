@@ -54,8 +54,9 @@ def test_a1_green_box_passes(plc: Plc) -> None:
 def test_a2_red_box_pushed_steps_follow_reed_switches(plc: Plc, cylinder: Cylinder) -> None:
     """Red box: belt runs on for positionDelay, then EXTEND (belt held); the PLC waits for the switches.
 
-    The cylinder is jammed for 2 s to show the PLC waits for the extended switch instead of a time.
-    Known gap (TEST_PLAN A2 step 4): no timeout yet. The fault milestone adds one and changes this step.
+    The cylinder is held for JAM_HOLD to show the PLC waits for the extended switch instead of a time.
+    Time budget (decision 46): JAM_HOLD + 1 s stroke + I/O latency must stay below maxStrokeTime (2 s),
+    otherwise this test would see EXTEND_TIMEOUT (that case is J1 in test_faults.py).
     """
     start_machine(plc)
     pushed_before = plc.read("countPushed")
@@ -71,8 +72,9 @@ def test_a2_red_box_pushed_steps_follow_reed_switches(plc: Plc, cylinder: Cylind
     assert POSITION_DELAY - 0.1 <= delay <= POSITION_DELAY + 0.3, f"push started {delay:.2f} s after the edge"
     plc.wait_for("motorOn", False)  # belt held (holdBelt reaches the conveyor one cycle later, decision 30)
 
-    # Jammed: the extended switch never comes, so the PLC must keep waiting with the belt held
-    plc.stays({"pusherExtend": True, "motorOn": False, "countPushed": pushed_before, "faultCode": NO_FAULT}, 2.0)
+    # Held: the extended switch does not come, so the PLC must keep waiting with the belt held (no step on time)
+    JAM_HOLD = 0.3  # s; EXTEND then takes ~0.3 + 1.0 + ~0.2 = 1.5 s < maxStrokeTime 2 s
+    plc.stays({"pusherExtend": True, "motorOn": False, "countPushed": pushed_before, "faultCode": NO_FAULT}, JAM_HOLD)
 
     cylinder.jammed = False  # rod moves: extended switch -> RETRACT -> retracted switch -> done
     plc.wait_for("pusherExtend", False, timeout=STROKE_TIME + RESPONSE_TIMEOUT)  # RETRACT after the extended switch

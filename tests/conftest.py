@@ -8,7 +8,7 @@ C# analogy: NUnit [OneTimeSetUp] (connection + cylinder for the run) + [SetUp] (
 File map (each block below starts with a "--- N." comment):
   0. Imports
   1. plc_session: ONE connection for the whole run; at the end the machine is left stopped
-  2. bring_to_known_state(): inputs idle, E-stop press + release, Reset, STOPPED, cylinder home (decision 42)
+  2. bring_to_known_state(): inputs idle, E-stop press + release, Reset, STOPPED, cylinder home (decisions 42, 46c)
   3. finish_pending_push(): completes a push left unfinished earlier (decision 34: it survives Reset)
   4. cylinder: the simulated pusher, running for the whole run; first clean-up at session start
   5. Failure hook: marks a failed test, so 6 can clean up after it
@@ -51,7 +51,8 @@ def bring_to_known_state(plc: Plc, cylinder: Cylinder) -> None:
     plc.pulse("resetButton")  # accepted Reset also clears the FIFO (decision 27b)
 
     if plc.read("state") == FAULT:  # a latched sorter fault comes back after the E-stop Reset (decision 35)
-        plc.pulse("resetButton")  # its own Reset; accepted because the beam is free (photoEye FALSE)
+        plc.wait_for("pusherRetracted", True, timeout=STROKE_TIME + RESPONSE_TIMEOUT)  # FAULT Reset needs the rod home (decision 46c)
+        plc.pulse("resetButton")  # its own Reset; accepted: beam free (photoEye FALSE) and rod home
 
     try:
         plc.wait_for("state", STOPPED)

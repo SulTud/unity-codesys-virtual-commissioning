@@ -16,23 +16,28 @@ File map (each block below starts with a "--- N." comment):
   5. F3 FIFO_OVERFLOW on the 9th box; Reset empties the FIFO
   6. F5 first-out: the first fault is kept
   7. F6 E-stop during FAULT: each stop needs its own Reset
+  8. J1 jam while extending -> EXTEND_TIMEOUT; Reset refused until the rod is home; push repeats
+  9. J2 jam while retracting -> RETRACT_TIMEOUT; Reset refused until the rod is home; push completes
 """
 
 # --- 0. Imports and tolerances ---
 import time
 
-from plant import STROKE_TIME, beam_pass, colour_pass, pass_box_expect_pushed, start_machine
+from plant import STROKE_TIME, Cylinder, beam_pass, colour_pass, pass_box_expect_pushed, start_machine
 from plc import (
     BOX_TOO_LONG,
     ESTOP,
+    EXTEND_TIMEOUT,
     FAULT,
     FIFO_OVERFLOW,
     GREEN,
     MAX_BLOCKED_TIME,
+    MAX_STROKE_TIME,
     NO_FAULT,
     POSITION_DELAY,
     RED,
     RESPONSE_TIMEOUT,
+    RETRACT_TIMEOUT,
     SPACING,
     STOPPED,
     Plc,
@@ -111,6 +116,7 @@ def test_f2b_box_too_long_while_belt_held(plc: Plc) -> None:
     plc.wait_for("pusherExtend", False)  # valve off
 
     plc.write("photoEye", False)
+    plc.wait_for("pusherRetracted", True, timeout=STROKE_TIME + RESPONSE_TIMEOUT)  # rod was half out: FAULT Reset needs it home (decision 46c)
     plc.pulse("resetButton")
     plc.wait_for("state", STOPPED)
     plc.check({"faultCode": NO_FAULT, "countPushed": pushed_before})
@@ -197,3 +203,72 @@ def test_f6_estop_during_fault(plc: Plc) -> None:
     plc.pulse("resetButton")
     plc.wait_for("state", STOPPED)
     plc.check({"faultCode": NO_FAULT})
+
+
+# --- 8. J1 Jam while extending (decision 46): EXTEND_TIMEOUT, Reset only with the rod home, push repeats ---
+JAM_AFTER = 0.3  # s the rod moves before it jams: it stops half out, so pusherRetracted is FALSE too
+
+
+def jam_and_expect_timeout(plc: Plc, cylinder: Cylinder, stroke_start: float, code: int) -> None:
+    """Jam the rod mid-stroke; FAULT `code` must come maxStrokeTime after the stroke started, not earlier."""
+    time.sleep(JAM_AFTER)
+    cylinder.jammed = True  # something blocks the rod: the reed switch it heads for never comes
+    t_fault = plc.wait_for("state", FAULT, timeout=MAX_STROKE_TIME + RESPONSE_TIMEOUT)
+    stroke = t_fault - stroke_start
+    assert MAX_STROKE_TIME - 0.2 <= stroke <= MAX_STROKE_TIME + 0.3, f"FAULT {stroke:.2f} s after the stroke started"
+    plc.check({"faultCode": code, "motorOn": False, "yellowLamp": True, "greenLamp": False, "redLamp": False})
+    plc.wait_for("pusherExtend", False)  # valve off (abort); the jammed rod stays where it is
+    plc.check({"pusherRetracted": False, "pusherExtended": False})  # stuck half out
+
+
+def reset_refused_until_rod_home(plc: Plc, cylinder: Cylinder, code: int) -> None:
+    """Reset is refused while the rod is out (decision 46c); after the jam is cleared the spring brings it home."""
+    plc.pulse("resetButton")
+    plc.stays({"state": FAULT, "faultCode": code}, NO_CHANGE_TIME)  # refused: rod not home
+
+    cylinder.jammed = False  # maintenance cleared the jam; valve is off, so the spring retracts the rod
+    plc.wait_for("pusherRetracted", True, timeout=STROKE_TIME + RESPONSE_TIMEOUT)
+    plc.pulse("resetButton")
+    plc.wait_for("state", STOPPED)
+    plc.check({"faultCode": NO_FAULT, **LAMPS_OFF})
+
+
+def test_j1_jam_while_extending(plc: Plc, cylinder: Cylinder) -> None:
+    """Rod jams on its way out -> EXTEND_TIMEOUT after 2 s; Reset needs the rod home; Start repeats the push."""
+    start_machine(plc)
+    colour_pass(plc, RED)
+    pushed_before = plc.read("countPushed")
+    beam_pass(plc)
+    t_extend = plc.wait_for("pusherExtend", True, timeout=POSITION_DELAY + RESPONSE_TIMEOUT)  # EXTEND starts
+
+    jam_and_expect_timeout(plc, cylinder, t_extend, EXTEND_TIMEOUT)
+    reset_refused_until_rod_home(plc, cylinder, EXTEND_TIMEOUT)
+    plc.check({"countPushed": pushed_before})  # the aborted push was not counted
+
+    # Decision 34: the interrupted push is repeated after Start, with a fresh 2 s for the stroke
+    start_machine(plc)
+    plc.wait_for("pusherExtend", True)
+    plc.wait_for("countPushed", pushed_before + 1, timeout=PUSH_DONE_TIMEOUT)
+    plc.wait_for("motorOn", True)
+    plc.check({"faultCode": NO_FAULT})
+
+
+# --- 9. J2 Jam while retracting (decision 46): RETRACT_TIMEOUT, Reset only with the rod home, push completes ---
+def test_j2_jam_while_retracting(plc: Plc, cylinder: Cylinder) -> None:
+    """Rod jams on its way back -> RETRACT_TIMEOUT after 2 s; Reset needs the rod home; Start completes the push."""
+    start_machine(plc)
+    colour_pass(plc, RED)
+    pushed_before = plc.read("countPushed")
+    beam_pass(plc)
+    plc.wait_for("pusherExtend", True, timeout=POSITION_DELAY + RESPONSE_TIMEOUT)  # EXTEND
+    t_retract = plc.wait_for("pusherExtend", False, timeout=STROKE_TIME + RESPONSE_TIMEOUT)  # front switch -> RETRACT
+
+    jam_and_expect_timeout(plc, cylinder, t_retract, RETRACT_TIMEOUT)
+    reset_refused_until_rod_home(plc, cylinder, RETRACT_TIMEOUT)
+    plc.check({"countPushed": pushed_before})  # counted only when the rod is home in RETRACT, not yet
+
+    # Decision 34: RETRACT continues after Start; the rod is already home, so the push completes at once
+    start_machine(plc)
+    plc.wait_for("countPushed", pushed_before + 1)
+    plc.wait_for("motorOn", True)
+    plc.check({"pusherExtend": False, "faultCode": NO_FAULT})

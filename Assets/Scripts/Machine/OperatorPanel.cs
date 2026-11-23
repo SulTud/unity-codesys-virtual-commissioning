@@ -134,6 +134,8 @@ public class OperatorPanel : MonoBehaviour
         1 => "SPACING",
         2 => "BOX_TOO_LONG",
         3 => "FIFO_OVERFLOW",
+        4 => "EXTEND_TIMEOUT",   // pusher did not reach the front reed switch in time (jam)
+        5 => "RETRACT_TIMEOUT",  // pusher did not return to the rear reed switch in time (jam)
         _ => $"code {code}",   // 0 or -1 should not appear in FAULT; show the raw number if it does
     };
 

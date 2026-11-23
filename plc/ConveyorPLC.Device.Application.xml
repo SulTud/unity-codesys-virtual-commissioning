@@ -21,6 +21,8 @@
       <UserDefElement type="T_E_FaultCode" iecname="SPACING" enumvalue="1" />
       <UserDefElement type="T_E_FaultCode" iecname="BOX_TOO_LONG" enumvalue="2" />
       <UserDefElement type="T_E_FaultCode" iecname="FIFO_OVERFLOW" enumvalue="3" />
+      <UserDefElement type="T_E_FaultCode" iecname="EXTEND_TIMEOUT" enumvalue="4" />
+      <UserDefElement type="T_E_FaultCode" iecname="RETRACT_TIMEOUT" enumvalue="5" />
     </TypeUserDef>
   </TypeList>
   <NodeList>
