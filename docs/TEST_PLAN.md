@@ -384,7 +384,7 @@ Setup: Unity NOT in Play mode. CODESYS logged in, application running. Both coun
 6. Check: `countPassed` = 0 and `countPushed` = 0 (RETAIN is reset by Reset Cold, as designed).
 Nothing to restore (no parameter was written by hand).
 Not covered: a hard power cut of the PC (the soft-PLC on Windows has no battery-backed memory; not tested).
-Result: **PASS** (Süleyman, 2026-11-23: counters 6 / 14 kept after Reset Warm, `sorter.boxCount` 1 -> 0; both counters 0 after Reset Cold). Quick Python suite 25/25 on the same build.
+Result: **PASS** (2026-11-23: counters 6 / 14 kept after Reset Warm, `sorter.boxCount` 1 -> 0; both counters 0 after Reset Cold). Quick Python suite 25/25 on the same build.
 
 ---
 

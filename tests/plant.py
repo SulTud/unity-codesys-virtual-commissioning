@@ -26,7 +26,7 @@ from plc import POSITION_DELAY, RESPONSE_TIMEOUT, RUNNING, START_WARNING, STARTI
 # --- 1. Timing of the simulated plant (real values of the Unity model) ---
 COLOUR_TIME = 0.3  # s the colour sensor sees a box (only the edge matters to the PLC)
 BEAM_TIME = 0.6  # s a 0.3 m box blocks the photo-eye at 0.5 m/s; must stay < MAX_BLOCKED_TIME (1 s)
-BOX_GAP = 0.1  # s of "no box" after a box, so the PLC sees a new rising edge for the next one (5 cycles)
+BOX_GAP = 0.25  # s of "no box" after a box: must be > the PLC input filter (sensorFilterTime 100 ms, decision 48), else two boxes merge into one; real line >= ~0.4 s (20 cm)
 
 STROKE = 1.0  # m, Unity PusherActuator.stroke
 SPEED = 1.0  # m/s, Unity PusherActuator.speed

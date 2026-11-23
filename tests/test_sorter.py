@@ -26,6 +26,7 @@ File map (each block below starts with a "--- N." comment):
 import time
 
 from plant import (
+    BEAM_TIME,
     STROKE_TIME,
     Cylinder,
     beam_pass,
@@ -66,8 +67,9 @@ def test_a2_red_box_pushed_steps_follow_reed_switches(plc: Plc, cylinder: Cylind
     t_edge = time.monotonic()
     plc.write("photoEye", True)  # box front reaches the eye
     plc.check({"motorOn": True, "pusherExtend": False})  # WAIT_POSITION: the belt carries the box to the plate
+    time.sleep(BEAM_TIME)  # a real box blocks the beam 0.6 s (+ 0.1 s input filter = 0.7 s, below maxBlockedTime 1 s)
+    plc.write("photoEye", False)  # box has left the beam, on its way to the plate
     t_extend = plc.wait_for("pusherExtend", True, timeout=POSITION_DELAY + RESPONSE_TIMEOUT)
-    plc.write("photoEye", False)  # box has left the beam (blocked ~0.7 s, below maxBlockedTime 1 s)
     delay = t_extend - t_edge
     assert POSITION_DELAY - 0.1 <= delay <= POSITION_DELAY + 0.3, f"push started {delay:.2f} s after the edge"
     plc.wait_for("motorOn", False)  # belt held (holdBelt reaches the conveyor one cycle later, decision 30)
