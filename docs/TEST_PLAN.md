@@ -27,7 +27,7 @@ Internal FB variables are written the same way after expanding `sorter` in the P
 - Inputs (`colourCode`, `photoEye`, buttons, reed switches) are written at the TOP level of PLC_PRG, never as `conveyor.<input>` or `sorter.<input>`: PLC_PRG passes its own value into the FBs every cycle and would overwrite it. Only the variables named `sorter.<name>` in the steps are written inside the FB.
 
 ### Expected values of E_FaultCode
-NONE = 0, SPACING = 1, BOX_TOO_LONG = 2, FIFO_OVERFLOW = 3.
+NONE = 0, SPACING = 1, BOX_TOO_LONG = 2, FIFO_OVERFLOW = 3, EXTEND_TIMEOUT = 4, RETRACT_TIMEOUT = 5.
 
 ### Part A setup (do once, and again where a test says "Reset Warm")
 1. Unity is NOT in Play mode (otherwise Unity overwrites the inputs).
@@ -36,7 +36,7 @@ NONE = 0, SPACING = 1, BOX_TOO_LONG = 2, FIFO_OVERFLOW = 3.
 4. Write `sorter.maxBlockedTime := T#30S`. Reason: writing `photoEye` TRUE then FALSE by hand takes 2-3 s, a real box blocks the beam for 0.6 s; with the default 1 s every manual test would end in BOX_TOO_LONG. F2 sets it back to 1 s.
 5. Check: `state` = STOPPED, all lamps FALSE, `sorter.boxCount` = 0, `faultCode` = NONE.
 
-Do steps 3-4 once now. Rule for later: a Reset Warm (or a new download) sets every variable back to its initial value, so your hand-written values are lost (`pusherRetracted` FALSE again, `maxBlockedTime` 1 s, `positionDelay` 800 ms). Only if you do a Reset Warm in the middle of Part A, write steps 3-4 again before the next test.
+Do steps 3-4 once now. Rule for later: a Reset Warm (or a new download) sets every variable back to its initial value (exception since decision 47: the RETAIN counters `countPassed` / `countPushed` survive a Reset Warm), so your hand-written values are lost (`pusherRetracted` FALSE again, `maxBlockedTime` 1 s, `positionDelay` 800 ms). Only if you do a Reset Warm in the middle of Part A, write steps 3-4 again before the next test.
 
 ---
 
@@ -366,6 +366,25 @@ Result (retest): PASS (2026-11-12). The plate retracted on E-stop; after E, R, S
 Expected (prediction, as T7): reaches the end bin. Result: reaches the end bin just like B5 as expected
 
 **Retest after the fix of finding #5 (2026-11-12):** (a) X right after a red box passes the eye, wait, S: after the 3 s warning the box travels the remaining way and is pushed into the chute. (b) X while the pusher extends, S: the box goes into the chute, the pusher retracts after Start. Result: PASS. (A first attempt failed because `positionDelay` was still 5 s from T7: the red box passed the plate, then SPACING; a test-setup error, not a code error. Part B setup now checks the parameters.)
+
+---
+
+## Part C: manual checks the automated suite cannot do
+
+The Python suite (`tests/`, decision 40) is black-box over OPC UA: it cannot press CODESYS Reset Warm / Reset Cold. These checks stay manual.
+
+### C1 Counters survive Reset Warm, box tracking does not (decision 47)
+Why: production counters are `VAR RETAIN` in PLC_PRG; the FIFO in FB_Sorter is plain VAR on purpose (boxes may be moved while the machine is off).
+Setup: Unity NOT in Play mode. CODESYS logged in, application running. Both counters must be above 0: run the quick Python suite first (`uv run pytest -v -m "not slow"` in `tests`), or write values to them with Write Values.
+1. In the PLC_PRG online view, write down `countPassed` and `countPushed`.
+2. Expand `sorter`, write `sorter.boxCount := 1` (Write Values, Ctrl+F7) and check it shows 1. This stands for one box being tracked.
+3. Online > **Reset Warm**, confirm the dialog. Then Debug > Start (F5).
+4. Check: `countPassed` and `countPushed` = the values from step 1 (kept). `sorter.boxCount` = 0 (tracking cleared).
+5. Online > **Reset Cold**, confirm the dialog. Then Debug > Start (F5).
+6. Check: `countPassed` = 0 and `countPushed` = 0 (RETAIN is reset by Reset Cold, as designed).
+Nothing to restore (no parameter was written by hand).
+Not covered: a hard power cut of the PC (the soft-PLC on Windows has no battery-backed memory; not tested).
+Result: **PASS** (Süleyman, 2026-11-23: counters 6 / 14 kept after Reset Warm, `sorter.boxCount` 1 -> 0; both counters 0 after Reset Cold). Quick Python suite 25/25 on the same build.
 
 ---
 
