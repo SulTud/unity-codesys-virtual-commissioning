@@ -4,6 +4,8 @@ Black-box (decision 40): faults are seen through `state`, `faultCode`, the lamps
 a cleared FIFO is seen through the next box (unknown -> pushed). F3 fills the FIFO with 9 real
 colour edges instead of the manual shortcut `sorter.boxCount := 8`.
 The PLC runs with its default parameters (maxBlockedTime 1 s): no hand-written values to restore.
+A tracked box travels 2.3 s of belt to the eye (plant.BeltClock, decision 49d); F3/F5 feed colours
+while the belt stands with a marked test shortcut (colour_pass_belt_stopped).
 
 Run from the tests folder:  uv run pytest -v
 
@@ -23,7 +25,17 @@ File map (each block below starts with a "--- N." comment):
 # --- 0. Imports and tolerances ---
 import time
 
-from plant import STROKE_TIME, Cylinder, beam_pass, colour_pass, pass_box_expect_pushed, start_machine
+from plant import (
+    BOX_GAP,
+    STROKE_TIME,
+    Cylinder,
+    beam_pass,
+    box_reaches_eye,
+    colour_pass,
+    colour_pass_belt_stopped,
+    pass_box_expect_pushed,
+    start_machine,
+)
 from plc import (
     BOX_TOO_LONG,
     ESTOP,
@@ -49,7 +61,8 @@ LAMPS_OFF = {"redLamp": False, "yellowLamp": False, "greenLamp": False}
 
 
 def block_beam_until_box_too_long(plc: Plc) -> None:
-    """Leave the beam blocked (a stuck box) and check that BOX_TOO_LONG comes after maxBlockedTime, not earlier."""
+    """The next box travels to the eye and stays there (a stuck box): BOX_TOO_LONG after maxBlockedTime, not earlier."""
+    box_reaches_eye(plc)  # a tracked box first travels 2.3 s of belt (arrival window, decision 49)
     t_edge = time.monotonic()
     plc.write("photoEye", True)  # and leave it: a box stuck in the beam, or two touching boxes
     t_fault = plc.wait_for("state", FAULT, timeout=MAX_BLOCKED_TIME + RESPONSE_TIMEOUT)
@@ -68,6 +81,7 @@ def test_f1_f4_spacing_then_reset_only_when_beam_free(plc: Plc) -> None:
     plc.wait_for("pusherExtend", True, timeout=POSITION_DELAY + RESPONSE_TIMEOUT)  # box 1 is being pushed
 
     # F1: box 2 reaches the eye too early and stays there
+    time.sleep(BOX_GAP)  # beam free long enough for the PLC input filter (100 ms), so box 2 makes a new edge
     plc.write("photoEye", True)
     plc.wait_for("state", FAULT)
     plc.wait_for("pusherExtend", False)  # valve off, spring retracts
@@ -141,10 +155,10 @@ def test_f3_fifo_overflow_and_reset_empties_fifo(plc: Plc) -> None:
     """8 colours fit (also while STOPPED); the 9th would be lost -> FAULT FIFO_OVERFLOW; Reset empties the FIFO."""
     colours = [GREEN] + [RED, GREEN] * 3 + [RED]  # 8 boxes; the first is green (used at the end)
     for colour in colours:
-        colour_pass(plc, colour)
+        colour_pass_belt_stopped(plc, colour)  # test shortcut: the window counters do not grow while STOPPED
     plc.check({"state": STOPPED, "faultCode": NO_FAULT})  # full, but nothing lost yet
 
-    colour_pass(plc, RED)  # 9th box: no place for its colour
+    colour_pass_belt_stopped(plc, RED)  # 9th box: no place for its colour
     plc.wait_for("state", FAULT)
     plc.check({"faultCode": FIFO_OVERFLOW})
 
@@ -168,7 +182,7 @@ def test_f5_first_fault_is_kept(plc: Plc) -> None:
     block_beam_until_box_too_long(plc)
 
     for _ in range(9):  # FIFO is empty (the green entry was used at the eye): 9 edges = one too many
-        colour_pass(plc, RED)
+        colour_pass_belt_stopped(plc, RED)  # in FAULT the belt stands
     plc.stays({"state": FAULT, "faultCode": BOX_TOO_LONG}, NO_CHANGE_TIME)
 
     plc.write("photoEye", False)

@@ -67,6 +67,7 @@ RED, GREEN = 1, 2  # E_Colour values written to colourCode (0 = no box)
 
 NO_FAULT, SPACING, BOX_TOO_LONG, FIFO_OVERFLOW = 0, 1, 2, 3  # E_FaultCode values read from faultCode
 EXTEND_TIMEOUT, RETRACT_TIMEOUT = 4, 5  # E_FaultCode jam codes (decision 46): a stroke took longer than maxStrokeTime
+BOX_MISSING = 6  # E_FaultCode (decision 49a): a box seen by the colour sensor never reached the photo-eye in time
 FAULT_NAMES = {
     NO_FAULT: "NONE",
     SPACING: "SPACING",
@@ -74,6 +75,7 @@ FAULT_NAMES = {
     FIFO_OVERFLOW: "FIFO_OVERFLOW",
     EXTEND_TIMEOUT: "EXTEND_TIMEOUT",
     RETRACT_TIMEOUT: "RETRACT_TIMEOUT",
+    BOX_MISSING: "BOX_MISSING",
 }
 
 # --- 4. Timing: PLC parameters the tests rely on (defaults after a download) + test-side timing ---
@@ -81,6 +83,8 @@ START_WARNING = 3.0  # s, FB_Conveyor: yellow blinking before the motor starts
 POSITION_DELAY = 0.65  # s, FB_Sorter positionDelay: beam edge -> box at the pusher plate (belt running time)
 MAX_BLOCKED_TIME = 1.0  # s, FB_Sorter maxBlockedTime: beam blocked longer -> FAULT BOX_TOO_LONG
 MAX_STROKE_TIME = 2.0  # s, FB_Sorter maxStrokeTime: one stroke (extend or retract) longer -> FAULT EXTEND/RETRACT_TIMEOUT
+ARRIVAL_TIME = 2.3  # s, FB_Sorter arrivalTime: belt running time colour sensor -> photo-eye (1.15 m at 0.5 m/s, measured 2026-11-24)
+ARRIVAL_TOLERANCE = 0.2  # s, FB_Sorter arrivalTolerance (decision 49c): a box may arrive this much early or late
 
 PULSE_TIME = 0.2  # how long a button is "held": many PLC cycles (MainTask 20 ms), so the PLC surely sees the edge
 POLL_PERIOD = 0.05  # how often wait_for / stays / record read the PLC

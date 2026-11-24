@@ -2,11 +2,12 @@
 
 Each box is checked on its own through the counter differences (red -> countPushed +1,
 green -> countPassed +1); one wrong decision fails the test and names the box.
-Two boxes are between the sensors at a time (the next colour is read before the current box
-reaches the eye), so the FIFO is used as on the real line. The colours come from a fixed seed:
-every run sorts the same sequence, so a failure can be repeated.
+Boxes are 1.5 s of belt apart and travel 2.3 s from the colour sensor to the eye (plant.BeltClock,
+decision 49d), so two boxes are between the sensors at a time and the FIFO is used as on the real
+line. Each box is fed just before it is due, in belt-time order (feed, feed, eye, feed, eye, ...).
+The colours come from a fixed seed: every run sorts the same sequence, so a failure can be repeated.
 
-Takes about 4 minutes. Skip it in quick runs:  uv run pytest -v -m "not slow"
+Takes about 4-5 minutes. Skip it in quick runs:  uv run pytest -v -m "not slow"
 
 File map (each block below starts with a "--- N." comment):
   0. Imports and run settings
@@ -33,10 +34,13 @@ def test_flow_100_boxes_no_wrong_sort(plc: Plc) -> None:
     colours = [rng.choice((RED, GREEN)) for _ in range(FLOW_BOXES)]
 
     start_machine(plc)
-    colour_pass(plc, colours[0])  # the first box is already past the colour sensor
+    fed = 0  # boxes that have passed the colour sensor so far
     for index, colour in enumerate(colours):
-        if index + 1 < FLOW_BOXES:
-            colour_pass(plc, colours[index + 1])  # next box seen before this one reaches the eye: 2 in the FIFO
+        # Feed every box that enters before this one reaches the eye: at 1.5 s pitch and 2.3 s travel
+        # that is the box itself and the one behind it (index + 1), so 2 entries are in the FIFO.
+        while fed < FLOW_BOXES and fed <= index + 1:
+            colour_pass(plc, colours[fed])
+            fed += 1
         name = "red" if colour == RED else "green"
         try:
             if colour == RED:

@@ -136,6 +136,7 @@ public class OperatorPanel : MonoBehaviour
         3 => "FIFO_OVERFLOW",
         4 => "EXTEND_TIMEOUT",   // pusher did not reach the front reed switch in time (jam)
         5 => "RETRACT_TIMEOUT",  // pusher did not return to the rear reed switch in time (jam)
+        6 => "BOX_MISSING",      // a box seen by the colour sensor never reached the photo-eye (removed between the sensors)
         _ => $"code {code}",   // 0 or -1 should not appear in FAULT; show the raw number if it does
     };
 

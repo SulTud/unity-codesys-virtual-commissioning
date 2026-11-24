@@ -6,6 +6,8 @@ and `sorter.boxCount`, the tests watch the outputs (`pusherExtend`, `motorOn`, c
   - EXTEND        = pusherExtend TRUE, belt held (motorOn FALSE);
   - a FIFO entry  = what happens to the next box (a lost entry makes it "unknown" -> pushed).
 The PLC runs with its default parameters (positionDelay 650 ms, maxBlockedTime 1 s).
+Every tracked box travels 2.3 s of belt running from the colour sensor to the eye (plant.BeltClock,
+decision 49d), because the PLC checks the arrival time (decision 49).
 
 Run from the tests folder:  uv run pytest -v
 
@@ -27,9 +29,11 @@ import time
 
 from plant import (
     BEAM_TIME,
+    CLOSE_PITCH,
     STROKE_TIME,
     Cylinder,
     beam_pass,
+    box_reaches_eye,
     colour_pass,
     pass_box_expect_passed,
     pass_box_expect_pushed,
@@ -64,6 +68,7 @@ def test_a2_red_box_pushed_steps_follow_reed_switches(plc: Plc, cylinder: Cylind
     colour_pass(plc, RED)
     cylinder.jammed = True  # the rod will not move when the valve opens
 
+    box_reaches_eye(plc)  # the box travels 2.3 s of belt to the eye (arrival window, decision 49)
     t_edge = time.monotonic()
     plc.write("photoEye", True)  # box front reaches the eye
     plc.check({"motorOn": True, "pusherExtend": False})  # WAIT_POSITION: the belt carries the box to the plate
@@ -97,7 +102,7 @@ def test_a4_fifo_order(plc: Plc) -> None:
     """Three boxes between the sensors (red, green, red) leave in the same order with their own decisions."""
     start_machine(plc)
     for colour in (RED, GREEN, RED):
-        colour_pass(plc, colour)
+        colour_pass(plc, colour, pitch=CLOSE_PITCH)  # 1 s apart: all three are fed before the first reaches the eye (2.3 s)
     pass_box_expect_pushed(plc)  # 1st: red
     pass_box_expect_passed(plc)  # 2nd: green
     pass_box_expect_pushed(plc)  # 3rd: red
@@ -149,6 +154,7 @@ def test_t6_red_box_in_beam_during_estop(plc: Plc) -> None:
     colour_pass(plc, RED)
     pushed_before = plc.read("countPushed")
 
+    box_reaches_eye(plc)
     plc.write("photoEye", True)  # the box enters the beam ...
     time.sleep(0.2)  # ... and is still in it (a box blocks it 0.6 s) when the E-stop comes
     plc.write("eStop", True)
@@ -178,6 +184,7 @@ def test_t7_stop_while_red_box_travels(plc: Plc) -> None:
     colour_pass(plc, RED)
     pushed_before = plc.read("countPushed")
 
+    box_reaches_eye(plc)
     t_edge = time.monotonic()
     plc.write("photoEye", True)  # box front at the eye; it stays in the beam while the belt is stopped
     time.sleep(0.3)  # the box travels 0.3 s of its 0.65 s ...
