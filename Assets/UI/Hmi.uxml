@@ -1,0 +1,75 @@
+<!--
+  HMI layout (decisions 50-52). Used by two views, both filled by HmiView.cs:
+    overlay (HmiView sets the overlay mode class on the root): panel on the right of the Game view, buttons clickable
+    screen  (HmiView sets the screen mode class): fills the RenderTexture shown on the 3D control box screen
+  (The class names are written in Hmi.uss and HmiView.cs only: an XML comment may not contain two hyphens in a row.)
+  Element names (name="...") are looked up by HmiView.cs: rename them in both places.
+  Elements with class overlay-only are hidden on the 3D screen.
+-->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Hmi.uss" />
+    <ui:VisualElement name="hmi-root" class="hmi-root" picking-mode="Ignore">
+        <ui:VisualElement name="panel" class="panel">
+
+            <!-- Caption for the video viewer: this panel is a close-up of the screen on the control box. -->
+            <ui:Label text="HMI view (close-up of the control box screen)" class="view-caption overlay-only" />
+
+            <!-- Title bar: machine name and PLC link status. -->
+            <ui:VisualElement class="title-bar">
+                <ui:Label text="SORTING CONVEYOR" class="title" />
+                <ui:Label name="link-value" text="NO PLC LINK" class="link" />
+            </ui:VisualElement>
+
+            <!-- Shown only while the PLC link is down (class offline on the root). -->
+            <ui:Label text="NO PLC LINK: values are not valid" class="offline-banner" />
+
+            <!-- Machine state from the PLC (E_ConveyorState). -->
+            <ui:VisualElement class="row">
+                <ui:Label text="Machine" class="field-name" />
+                <ui:Label name="state-value" text="UNKNOWN" class="state-value" />
+            </ui:VisualElement>
+
+            <!-- Alarm box: FAULT or ESTOP with the cause and what to do. Hidden in normal states. -->
+            <ui:VisualElement name="alarm" class="alarm hidden">
+                <ui:Label name="alarm-title" text="FAULT" class="alarm-title" />
+                <ui:Label name="alarm-hint" text="" class="alarm-hint" />
+                <ui:Label name="alarm-hint-2" text="" class="alarm-hint" />
+            </ui:VisualElement>
+
+            <!-- Plant status: motor and pusher valve commands from the PLC. -->
+            <ui:VisualElement class="row">
+                <ui:Label text="Belt motor" class="field-name" />
+                <ui:Label name="motor-value" text="-" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row">
+                <ui:Label text="Pusher valve" class="field-name" />
+                <ui:Label name="pusher-value" text="-" class="value" />
+            </ui:VisualElement>
+
+            <!-- Production counters (PLC counters, RETAIN; Unity counts nothing). -->
+            <ui:VisualElement class="row">
+                <ui:Label text="Passed (good bin)" class="field-name" />
+                <ui:Label name="passed-value" text="-" class="value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row">
+                <ui:Label text="Rejected (pushed)" class="field-name" />
+                <ui:Label name="pushed-value" text="-" class="value" />
+            </ui:VisualElement>
+
+            <!-- Operator buttons, momentary. Colours after IEC 60204-1: START white, STOP black, RESET blue. -->
+            <ui:VisualElement class="button-row">
+                <ui:Label name="start-button" text="START" class="hmi-button button--start" />
+                <ui:Label name="stop-button" text="STOP" class="hmi-button button--stop" />
+                <ui:Label name="reset-button" text="RESET" class="hmi-button button--reset" />
+            </ui:VisualElement>
+
+            <!-- Why there is no E-stop on the screen (for the video viewer). -->
+            <ui:Label text="E-stop: red mushroom button on the control box (key E). Hardwired, never a screen button." class="estop-note overlay-only" />
+
+            <!-- Event log: rows are created by HmiView.cs, newest first. -->
+            <ui:Label text="Events" class="section-title" />
+            <ui:VisualElement name="log-list" class="log-list" />
+
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

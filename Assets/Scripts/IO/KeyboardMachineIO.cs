@@ -21,7 +21,7 @@ public class KeyboardMachineIO : MonoBehaviour, IMachineIO
         var kb = Keyboard.current;
         if (kb == null) return;
 
-        if (kb.mKey.wasPressedThisFrame) MotorOn = !MotorOn; // M, not R: R is Reset on the OperatorPanel
+        if (kb.mKey.wasPressedThisFrame) MotorOn = !MotorOn; // M = motor on/off (was moved off R when R was Reset; since decision 53 Reset is an HMI button)
         if (kb.digit1Key.wasPressedThisFrame) RedLamp = !RedLamp;
         if (kb.digit2Key.wasPressedThisFrame) YellowLamp = !YellowLamp;
         if (kb.digit3Key.wasPressedThisFrame) GreenLamp = !GreenLamp;

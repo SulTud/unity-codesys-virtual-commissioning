@@ -91,7 +91,9 @@ public class FaultInjector : MonoBehaviour
         if (go != null) Destroy(go);
     }
 
-    // Small label bottom-left while dense infeed is on, so a viewer knows the disturbance is deliberate.
+    // Small label top-left while dense infeed is on, so a viewer knows the disturbance is deliberate.
+    // Top-left since M3 (his choice 2026-11-25): the old operator HUD left that place free, and the bottom was crowded.
+    // Not part of the HMI on purpose: a real HMI cannot know that a fault was injected; this note is for the viewer.
     // Display only: OnGUI may run several times per frame and must not change state.
     void OnGUI()
     {
@@ -101,8 +103,7 @@ public class FaultInjector : MonoBehaviour
 
         string text = "<color=#FFC107>Fault injection: dense infeed</color>  [D] off, [C] clear belt";
         Vector2 size = labelStyle.CalcSize(new GUIContent(text));
-        float y = Screen.height - size.y - 30f;
-        GUI.Box(new Rect(10, y - 10, size.x + 30, size.y + 20), GUIContent.none);
-        GUI.Label(new Rect(25, y, size.x + 10, size.y), text, labelStyle);
+        GUI.Box(new Rect(10, 10, size.x + 30, size.y + 20), GUIContent.none);
+        GUI.Label(new Rect(25, 20, size.x + 10, size.y), text, labelStyle);
     }
 }

@@ -304,7 +304,7 @@ Online > Reset Warm (restores `maxBlockedTime` and `positionDelay`, clears all h
 
 ### Part B setup
 1. Part A done; PLC freshly Reset Warm + Start. **Check the parameters online before Play:** `sorter.positionDelay` = T#650MS, `sorter.maxBlockedTime` = T#1S. Values written by hand in Part A (5 s, 30 s) stay until a Reset Warm or download; forgetting this twice gave false results (F2 on 2026-11-11, B6 retest on 2026-11-12).
-2. Unity: Play. Look: HUD "CONNECTED", state STOPPED.
+2. Unity: Play. Look: HUD "CONNECTED", state STOPPED. (Since M3, decision 53, 2026-11-25: the HUD is replaced by the HMI panel, and in B0-B6 "press S / X / R" means "click START / STOP / RESET on the HMI"; E stays key E. The results below were recorded with the old keys.)
 3. BoxSpawner (Inspector): `spawning` ON, `interval` 3, `redChance` 0.5 unless a test says otherwise. Spawner values can be changed during Play.
 4. Keep the Unity Console visible (KillPlane warnings = lost boxes).
 
@@ -369,6 +369,24 @@ Expected (prediction, as T7): reaches the end bin. Result: reaches the end bin j
 
 **Retest after the fix of finding #5 (2026-11-12):** (a) X right after a red box passes the eye, wait, S: after the 3 s warning the box travels the remaining way and is pushed into the chute. (b) X while the pusher extends, S: the box goes into the chute, the pusher retracts after Start. Result: PASS. (A first attempt failed because `positionDelay` was still 5 s from T7: the red box passed the plate, then SPACING; a test-setup error, not a code error. Part B setup now checks the parameters.)
 
+### B7 HMI panel (M3, decisions 50-55, new 2026-11-25)
+Purpose: the HMI shows the PLC data correctly on both views (overlay + 3D screen), the HMI buttons are momentary and reach the PLC, E-stop works only by key E, and nothing in the HMI decides machine logic.
+Setup: Part B setup done (PLC running, parameters checked). CODESYS online with a Watch list showing `startButton`, `stopButton`, `resetButton`, `eStop`, `state`, `faultCode`. Unity: Play.
+1. Look: overlay "HMI view" on the right shows `PLC LINK OK`, Machine `STOPPED`, Events list `PLC link up` and `STOPPED` (with the PC time). The 3D screen on the control box shows the same values.
+2. Click and HOLD the HMI button START for about 2 s. Look while holding: the button looks pressed, CODESYS `startButton` = TRUE. Release. Look: `startButton` = FALSE, Machine `STARTING` (about 3 s), then `RUNNING`; Events list adds `STARTING` and `RUNNING`.
+3. Press the mouse on START, move the mouse OFF the button, then release. Look: `startButton` goes back to FALSE (the release is caught outside the button).
+4. Press key E. Look: the 3D mushroom moves into the box; CODESYS `eStop` = TRUE; Machine `ESTOP` (red); red alarm box "EMERGENCY STOP"; stack light red; Events `ESTOP`.
+5. Click RESET while the E-stop is still pushed in. Look: Machine stays `ESTOP` (the PLC refuses; the HMI did not grey the button, decision 52).
+6. Press key E again (release). Look: mushroom back out, `eStop` = FALSE, Machine still `ESTOP`. Click RESET. Look: Machine `STOPPED`, alarm box gone, belt does not move. Click START. Look: 3 s warning, then `RUNNING`.
+7. Press key D (dense infeed). Look: top-left label "Fault injection: dense infeed"; soon Machine `FAULT`, amber alarm box "FAULT: SPACING" with the hint text; Events `FAULT SPACING`; CODESYS `faultCode` = 1 (SPACING).
+8. Press key C (clear belt). Click RESET. Look: Machine `STOPPED`. Click START. Look: `RUNNING`, normal sorting.
+9. Press keys S, X and R. Look: nothing happens (`startButton`, `stopButton`, `resetButton` stay FALSE): these keys were removed (decision 53).
+10. Click STOP. Look: Machine `STOPPED`. Stop Play. Look: CODESYS `startButton`, `stopButton`, `resetButton` all FALSE.
+
+Since 2026-11-26 the Events list also shows each HMI button press as its own line ("START pressed", "STOP pressed", "RESET pressed"; presses only, E-stop not, it appears as the PLC state ESTOP). A RESET refused by the PLC (step 5) shows "RESET pressed" with no state line after it.
+
+Expected: all steps as written. Result (first run 2026-11-26): steps OK except step 7: dense infeed gave FAULT BOX_TOO_LONG instead of SPACING (see PROJECT_STATE open findings; likely the chatter filter merging touching boxes), and the 3D screen stayed grey (being diagnosed). Re-run after the fixes: (open)
+
 ---
 
 ## Part C: manual checks the automated suite cannot do
@@ -428,6 +446,7 @@ Result: **PASS** (2026-11-23: counters 6 / 14 kept after Reset Warm, `sorter.box
 | B6 Stop during travel live | FAIL (prediction) | FAIL | Red box reached the good bin (#5 confirmed live) |
 | B5 retest after fix #4 | PASS | PASS | E-stop during the push, then E, R, S: red box pushed into the chute (2026-11-12) |
 | B6 retest after fix #5 | PASS | PASS | Stop during travel and during extend: box pushed into the chute after Start (2026-11-12) |
+| B7 HMI panel (M3) | PASS | (open) | Overlay + 3D screen, momentary buttons, E-stop key only, removed S/X/R keys |
 | CH1/CH2 sensor chatter (automated) | FAIL on old PLC, then PASS | FAIL -> PASS | Finding #2; old PLC: green box pushed (CH1), phantom push (CH2); after the input filter 2/2 (2026-11-23) |
 | W1/W2 arrival window (automated) | FAIL on old PLC, then PASS | FAIL -> PASS | Finding #9; old PLC: W1 no fault (stayed RUNNING), W2 early box took the green entry and passed; after the fix 2/2 (2026-11-24) |
 | Regression after #9 (automated) | PASS | PASS | Quick suite 29/29 (282 s), 100-box run 1/1 (253 s), with the new belt clock in the tests (2026-11-24) |
