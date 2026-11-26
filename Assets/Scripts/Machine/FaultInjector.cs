@@ -26,6 +26,9 @@ public class FaultInjector : MonoBehaviour
 
     bool dense;
     float savedInterval;   // the spawner's interval before dense infeed was switched on
+
+    // Read-only for the recorder (plant event "denseOn" / "denseOff"); only the D and C keys change it.
+    public bool IsDense => dense;
     GUIStyle labelStyle;
 
     // Fail fast: a missing reference would make a demo key silently do nothing.
