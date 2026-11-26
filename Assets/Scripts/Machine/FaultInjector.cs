@@ -4,12 +4,16 @@ using UnityEngine.InputSystem;
 
 // Fault injector (test harness): injects disturbances into the PLANT MODEL so the PLC's fault handling can be shown.
 // It writes no PLC signal and does not use IMachineIO: how the machine reacts is decided by the PLC alone.
-//   D = dense infeed on/off: boxes too close to be tracked one by one (the PLC should go to FAULT SPACING)
+//   D = dense infeed on/off: boxes too close to be tracked one by one (the PLC should go to FAULT SPACING;
+//       since the chatter filter it often gives BOX_TOO_LONG, open finding 2026-11-26)
 //   C = clear the belt: every box rises, shrinks and is removed (the "operator" clears the machine); also ends dense infeed
+//   J = pusher jam: arm (the rod sticks on its next outward stroke) / clear (maintenance frees the rod).
+//       The PLC should go to FAULT EXTEND_TIMEOUT and refuse Reset until the rod is home (decision 46).
 // Kept apart from OperatorPanel on purpose: the panel models the real operator buttons; this does not exist on a real machine.
 public class FaultInjector : MonoBehaviour
 {
     [SerializeField] BoxSpawner spawner;
+    [SerializeField] PusherActuator pusher;  // Pusher_Rod; only used by key J
     // Dense infeed = "spawn as soon as the spot is free": the spawner retries every 0.1 s (5 cm of belt travel), so boxes
     // arrive nearly touching (double feed) and the next box reaches the eye while a red one still travels to the plate -> SPACING.
     // A tuned interval (0.5 s, 0.62 s) did not work: when a try found the spot still occupied (a new box slips briefly
@@ -24,17 +28,17 @@ public class FaultInjector : MonoBehaviour
     float savedInterval;   // the spawner's interval before dense infeed was switched on
     GUIStyle labelStyle;
 
-    // Fail fast: without the spawner neither key can do anything.
+    // Fail fast: a missing reference would make a demo key silently do nothing.
     void Awake()
     {
-        if (spawner == null)
+        if (spawner == null || pusher == null)
         {
-            Debug.LogError($"{name}: Spawner is not set. Component disabled.", this);
+            Debug.LogError($"{name}: Spawner or Pusher is not set. Component disabled.", this);
             enabled = false;
         }
     }
 
-    // Reads the two demo keys; acts only on the press, never every frame.
+    // Reads the demo keys; acts only on the press, never every frame.
     void Update()
     {
         var kb = Keyboard.current;
@@ -42,6 +46,14 @@ public class FaultInjector : MonoBehaviour
 
         if (kb.dKey.wasPressedThisFrame) SetDense(!dense);
         if (kb.cKey.wasPressedThisFrame) ClearBoxes();
+        if (kb.jKey.wasPressedThisFrame) ToggleJam();
+    }
+
+    // J: arms a jam if none is armed or active, otherwise clears it (one key, two states).
+    void ToggleJam()
+    {
+        if (pusher.JamArmed || pusher.IsJammed) pusher.ClearJam();
+        else pusher.ArmJam();
     }
 
     // Switches dense infeed on (remembering the normal interval) or off (restoring it).
@@ -91,19 +103,35 @@ public class FaultInjector : MonoBehaviour
         if (go != null) Destroy(go);
     }
 
-    // Small label top-left while dense infeed is on, so a viewer knows the disturbance is deliberate.
+    // Small label top-left while an injected fault is active, so a viewer knows the disturbance is deliberate.
     // Top-left since M3 (his choice 2026-11-25): the old operator HUD left that place free, and the bottom was crowded.
     // Not part of the HMI on purpose: a real HMI cannot know that a fault was injected; this note is for the viewer.
     // Display only: OnGUI may run several times per frame and must not change state.
     void OnGUI()
     {
-        if (!dense) return;
+        string text = LabelText();
+        if (text == null) return;  // nothing injected: no label
         if (labelStyle == null)
             labelStyle = new GUIStyle(GUI.skin.label) { fontSize = labelFontSize, richText = true };
 
-        string text = "<color=#FFC107>Fault injection: dense infeed</color>  [D] off, [C] clear belt";
         Vector2 size = labelStyle.CalcSize(new GUIContent(text));
         GUI.Box(new Rect(10, 10, size.x + 30, size.y + 20), GUIContent.none);
         GUI.Label(new Rect(25, 20, size.x + 10, size.y), text, labelStyle);
+    }
+
+    // Builds one line per active injection (dense infeed, jam armed / jammed); null when nothing is injected.
+    string LabelText()
+    {
+        string text = null;
+        if (dense)
+            text = "<color=#FFC107>Fault injection: dense infeed</color>  [D] off, [C] clear belt";
+        if (pusher.JamArmed || pusher.IsJammed)
+        {
+            string jam = pusher.IsJammed
+                ? "<color=#FFC107>Fault injection: PUSHER JAMMED</color>  [J] free the rod"
+                : "<color=#FFC107>Fault injection: pusher jam armed</color> (next push sticks)  [J] cancel";
+            text = text == null ? jam : text + "\n" + jam;
+        }
+        return text;
     }
 }

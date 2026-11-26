@@ -385,7 +385,21 @@ Setup: Part B setup done (PLC running, parameters checked). CODESYS online with 
 
 Since 2026-11-26 the Events list also shows each HMI button press as its own line ("START pressed", "STOP pressed", "RESET pressed"; presses only, E-stop not, it appears as the PLC state ESTOP). A RESET refused by the PLC (step 5) shows "RESET pressed" with no state line after it.
 
-Expected: all steps as written. Result (first run 2026-11-26): steps OK except step 7: dense infeed gave FAULT BOX_TOO_LONG instead of SPACING (see PROJECT_STATE open findings; likely the chatter filter merging touching boxes), and the 3D screen stayed grey (being diagnosed). Re-run after the fixes: (open)
+Expected: all steps as written. Result (first run 2026-11-26): steps OK except step 7: dense infeed gave FAULT BOX_TOO_LONG instead of SPACING (see PROJECT_STATE open findings; likely the chatter filter merging touching boxes), and the 3D screen stayed grey (being diagnosed). Re-run after the fixes (2026-11-26: material assigned to the 3D screen, RESET press logging, E-stop refusal): **PASS except step 7** (explained finding: dense infeed gives BOX_TOO_LONG, open finding, decided in M6).
+
+### B8 Pusher jam live (M4, decisions 62-63, new 2026-11-26)
+Purpose: the J fault-injection key jams the pusher rod in the plant model; the PLC must detect the missing reed switch by itself (EXTEND_TIMEOUT, decision 46), refuse Reset until the rod is home, and repeat the push after Start. The rod shudders while the valve still pushes, and stops shuddering when the PLC closes the valve.
+Setup: Part B setup done (PLC running, parameters checked). In the scene, FaultInjector > Pusher = Pusher_Rod. CODESYS online with a Watch list showing `faultCode`, `pusherExtend`, `pusherExtended`, `pusherRetracted`, `countPushed`. Unity: Play, HMI shows `PLC LINK OK`.
+1. Click START. Look: 3 s warning, then `RUNNING`, belt moves.
+2. Press key J. Look: top-left label "Fault injection: pusher jam armed (next push sticks)".
+3. Wait for the next red box. Look: the rod stops at about 30 % of its stroke and shudders; label "PUSHER JAMMED".
+4. Look within about 2 s: the shudder stops, belt stopped, yellow lamp, HMI `FAULT` with EXTEND_TIMEOUT. CODESYS: `faultCode` = 4, `pusherExtend` = FALSE, `pusherExtended` = FALSE, `pusherRetracted` = FALSE.
+5. Click RESET. Look: Machine stays `FAULT`; Events show "RESET pressed" with no state line after it (rod not home, decision 46c).
+6. Press key J. Look: the rod returns home, label gone; CODESYS `pusherRetracted` = TRUE.
+7. Click RESET. Look: Machine leaves `FAULT`, `faultCode` = 0.
+8. Click START. Look: after the warning the rod pushes the same box again; `countPushed` + 1.
+9. Press J, then J again before any push. Look: label gone; the next push is normal.
+Expected: all steps as written. Result: **PASS** (2026-11-26, all steps, run by Süleyman).
 
 ---
 
@@ -446,7 +460,8 @@ Result: **PASS** (2026-11-23: counters 6 / 14 kept after Reset Warm, `sorter.box
 | B6 Stop during travel live | FAIL (prediction) | FAIL | Red box reached the good bin (#5 confirmed live) |
 | B5 retest after fix #4 | PASS | PASS | E-stop during the push, then E, R, S: red box pushed into the chute (2026-11-12) |
 | B6 retest after fix #5 | PASS | PASS | Stop during travel and during extend: box pushed into the chute after Start (2026-11-12) |
-| B7 HMI panel (M3) | PASS | (open) | Overlay + 3D screen, momentary buttons, E-stop key only, removed S/X/R keys |
+| B7 HMI panel (M3) | PASS | PASS except step 7 | Overlay + 3D screen, momentary buttons, E-stop key only, removed S/X/R keys; step 7 dense infeed gives BOX_TOO_LONG instead of SPACING (open finding) (2026-11-26) |
+| B8 pusher jam live (M4) | PASS | PASS | J key: rod sticks at 30 % and shudders, EXTEND_TIMEOUT, Reset refused until the rod is home, push repeated after Start (2026-11-26) |
 | CH1/CH2 sensor chatter (automated) | FAIL on old PLC, then PASS | FAIL -> PASS | Finding #2; old PLC: green box pushed (CH1), phantom push (CH2); after the input filter 2/2 (2026-11-23) |
 | W1/W2 arrival window (automated) | FAIL on old PLC, then PASS | FAIL -> PASS | Finding #9; old PLC: W1 no fault (stayed RUNNING), W2 early box took the green entry and passed; after the fix 2/2 (2026-11-24) |
 | Regression after #9 (automated) | PASS | PASS | Quick suite 29/29 (282 s), 100-box run 1/1 (253 s), with the new belt clock in the tests (2026-11-24) |

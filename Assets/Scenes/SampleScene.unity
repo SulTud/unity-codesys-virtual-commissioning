@@ -1652,6 +1652,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ConveyorTwin::FaultInjector
   spawner: {fileID: 110613696}
+  pusher: {fileID: 2097525449}
   clearDuration: 1
   clearRise: 1
   labelFontSize: 20
@@ -2163,6 +2164,9 @@ MonoBehaviour:
   speed: 1
   strokeAxis: {x: 0, y: 1, z: 0}
   switchTolerance: 0.005
+  jamFraction: 0.3
+  strainAmplitude: 0.005
+  strainFrequency: 15
 --- !u!54 &2097525450
 Rigidbody:
   m_ObjectHideFlags: 0
