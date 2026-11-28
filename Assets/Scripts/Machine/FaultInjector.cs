@@ -29,6 +29,10 @@ public class FaultInjector : MonoBehaviour
 
     // Read-only for the recorder (plant event "denseOn" / "denseOff"); only the D and C keys change it.
     public bool IsDense => dense;
+
+    // How often the belt was cleared (key C). Read-only for the recorder (plant event "beltCleared"): a counter
+    // instead of a flag, so two presses within one frame of the recorder are not lost.
+    public int ClearCount { get; private set; }
     GUIStyle labelStyle;
 
     // Fail fast: a missing reference would make a demo key silently do nothing.
@@ -79,6 +83,7 @@ public class FaultInjector : MonoBehaviour
     void ClearBoxes()
     {
         SetDense(false);  // otherwise the belt would fill up again right after Reset + Start
+        ClearCount++;
         foreach (BoxColour box in FindObjectsByType<BoxColour>(FindObjectsSortMode.None))
             StartCoroutine(RiseAndVanish(box));
     }

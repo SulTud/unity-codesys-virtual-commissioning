@@ -37,6 +37,7 @@ public class RecordingMachineIO : MonoBehaviour, IMachineIO
     float nextSample;
     int jamState;                               // 0 none, 1 armed, 2 jammed (last recorded)
     bool denseState;                            // last recorded dense infeed state
+    int clearCount;                             // last recorded number of belt clears (key C)
     bool saved;
 
     // Boxes are tracked by their GameObject, not by BoxColour: the C key removes BoxColour first
@@ -155,7 +156,8 @@ public class RecordingMachineIO : MonoBehaviour, IMachineIO
         outputs[9] = inner.IsConnected ? 1 : 0;
     }
 
-    // Turns changes of the injected plant faults into named events (jam: none -> armed -> jammed -> cleared).
+    // Turns changes of the injected plant faults into named events (jam: none -> armed -> jammed -> cleared;
+    // dense infeed on / off; belt cleared by the operator).
     void RecordPlantEvents()
     {
         if (pusher != null)
@@ -172,6 +174,11 @@ public class RecordingMachineIO : MonoBehaviour, IMachineIO
         {
             denseState = faultInjector.IsDense;
             file.plantEvents.Add(new PlantEvent { t = Now, n = denseState ? "denseOn" : "denseOff" });
+        }
+        if (faultInjector != null && faultInjector.ClearCount != clearCount)
+        {
+            clearCount = faultInjector.ClearCount;
+            file.plantEvents.Add(new PlantEvent { t = Now, n = "beltCleared" });   // the replay caption "Operator clears the belt"
         }
     }
 

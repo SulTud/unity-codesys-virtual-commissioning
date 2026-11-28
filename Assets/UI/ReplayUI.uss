@@ -1,0 +1,307 @@
+/*
+  Replay viewer style. Dark translucent "glass" panels, colour only where it carries meaning:
+  marker colours follow the HMI (ISA-101): amber = fault, red = emergency stop; grey = operator, violet = injected fault.
+  Sizes in reference pixels of the 1920 x 1080 Panel Settings (shared with the HMI overlay); enlarged twice after
+  his review (2026-11-28: too small in a browser-sized view); the bottom bar kept its second size (his call).
+*/
+
+:root {
+    --rp-bg: rgba(16, 18, 22, 0.82);
+    --rp-line: rgba(255, 255, 255, 0.10);
+    --rp-text: rgb(236, 238, 241);
+    --rp-muted: rgb(156, 162, 172);
+    --rp-hover: rgba(255, 255, 255, 0.10);
+    --rp-active: rgba(255, 255, 255, 0.22);
+    --rp-operator: rgb(176, 182, 192);
+    --rp-estop: rgb(229, 57, 53);
+    --rp-fault: rgb(255, 193, 7);
+    --rp-injection: rgb(171, 130, 255);
+}
+
+.rp-root {
+    flex-grow: 1;
+    color: var(--rp-text);
+    font-size: 23px;
+}
+
+.rp-block {
+    position: absolute;
+    background-color: var(--rp-bg);
+    border-width: 1px;
+    border-color: var(--rp-line);
+    border-radius: 12px;
+}
+
+.rp-hidden {
+    display: none;
+}
+
+/* ---- Badge (top left) ---- */
+.rp-badge {
+    top: 24px;
+    left: 24px;
+    padding: 16px 24px;
+}
+
+.rp-badge-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.rp-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    background-color: var(--rp-estop);
+    margin-right: 12px;
+}
+
+.rp-badge-title {
+    font-size: 23px;
+    -unity-font-style: bold;
+    letter-spacing: 4px;
+    padding: 0;
+    margin: 0;
+}
+
+.rp-badge-info {
+    font-size: 20px;
+    color: var(--rp-muted);
+    margin: 8px 0 0 0;
+    padding: 0;
+}
+
+.rp-badge-note {
+    font-size: 20px;
+    color: var(--rp-muted);
+    -unity-font-style: italic;
+    margin: 3px 0 0 0;
+    padding: 0;
+}
+
+/* ---- Caption (top centre): one small pill, fades and slides in ---- */
+.rp-caption {
+    position: absolute;
+    top: 28px;
+    left: 30%;
+    right: 30%;
+    -unity-text-align: middle-center;
+    background-color: var(--rp-bg);
+    border-width: 1px;
+    border-color: var(--rp-line);
+    border-radius: 28px;
+    padding: 10px 26px;
+    font-size: 25px;
+    white-space: normal;
+    opacity: 1;
+    translate: 0 0;
+    transition-property: opacity, translate;
+    transition-duration: 0.25s, 0.25s;
+}
+
+.rp-caption--hidden {
+    opacity: 0;
+    translate: 0 -8px;
+}
+
+/* ---- Camera presets (top right): segmented control ---- */
+.rp-segmented {
+    top: 24px;
+    right: 24px;
+    flex-direction: row;
+    padding: 5px;
+}
+
+.rp-seg {
+    padding: 10px 22px;
+    margin: 0;
+    border-radius: 10px;
+    font-size: 20px;
+    color: var(--rp-muted);
+}
+
+.rp-seg:hover {
+    background-color: var(--rp-hover);
+    color: var(--rp-text);
+}
+
+.rp-seg--active {
+    background-color: var(--rp-active);
+    color: var(--rp-text);
+}
+
+/* ---- Controls hint (bottom left, above the bar) ---- */
+.rp-hint {
+    position: absolute;
+    left: 20px;
+    bottom: 98px;
+    background-color: var(--rp-bg);
+    border-width: 1px;
+    border-color: var(--rp-line);
+    border-radius: 22px;
+    padding: 9px 22px;
+    font-size: 20px;
+    color: var(--rp-muted);
+}
+
+/* ---- End card (centre) ---- */
+.rp-end-card {
+    top: 42%;
+    left: 50%;
+    translate: -50% -50%;
+    align-items: center;
+    padding: 30px 46px;
+}
+
+.rp-end-title {
+    font-size: 33px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+.rp-end-info {
+    font-size: 20px;
+    color: var(--rp-muted);
+    margin: 8px 0 20px 0;
+    padding: 0;
+}
+
+.rp-again {
+    background-color: rgb(236, 238, 241);
+    color: rgb(16, 18, 22);
+    border-width: 0;
+    border-radius: 12px;
+    padding: 12px 32px;
+    margin: 0;
+    font-size: 23px;
+    -unity-font-style: bold;
+}
+
+.rp-again:hover {
+    background-color: rgb(255, 255, 255);
+}
+
+/* ---- Bottom bar: transport + timeline ---- */
+.rp-bar {
+    left: 20px;
+    right: 20px;
+    bottom: 20px;
+    height: 62px;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 20px 0 10px;
+}
+
+.rp-icon-button {
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    margin-right: 10px;
+}
+
+.rp-icon-button:hover {
+    background-color: var(--rp-hover);
+}
+
+.rp-fullscreen {
+    margin-left: 14px;
+    margin-right: -6px;
+}
+
+.rp-speed {
+    flex-direction: row;
+    margin-right: 16px;
+}
+
+.rp-speed .rp-seg {
+    padding: 4px 10px;
+    font-size: 16px;
+}
+
+.rp-time {
+    font-size: 16px;
+    color: var(--rp-muted);
+    min-width: 124px;
+    margin-right: 18px;
+    padding: 0;
+}
+
+.rp-track {
+    flex-grow: 1;
+    height: 40px;
+    justify-content: center;
+}
+
+.rp-rail {
+    height: 6px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+}
+
+.rp-fill {
+    height: 100%;
+    width: 0;
+    background-color: rgba(255, 255, 255, 0.55);
+}
+
+.rp-markers {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+/* Marker: a wider invisible hit area with a thin coloured tick in the middle. */
+.rp-marker {
+    position: absolute;
+    top: 4px;
+    width: 16px;
+    height: 32px;
+    margin-left: -8px;
+    align-items: center;
+    justify-content: center;
+}
+
+.rp-tick {
+    width: 4px;
+    height: 16px;
+    border-radius: 2px;
+    background-color: var(--rp-operator);
+}
+
+.rp-marker:hover .rp-tick {
+    height: 24px;
+    width: 5px;
+}
+
+.rp-marker--estop .rp-tick { background-color: var(--rp-estop); }
+.rp-marker--fault .rp-tick { background-color: var(--rp-fault); }
+.rp-marker--injection .rp-tick { background-color: var(--rp-injection); }
+
+.rp-playhead {
+    position: absolute;
+    top: 10px;
+    width: 20px;
+    height: 20px;
+    margin-left: -10px;
+    border-radius: 10px;
+    background-color: rgb(255, 255, 255);
+    border-width: 3px;
+    border-color: rgba(16, 18, 22, 0.9);
+}
+
+.rp-tooltip {
+    position: absolute;
+    bottom: 40px;
+    translate: -50% 0;
+    background-color: rgba(16, 18, 22, 0.95);
+    border-width: 1px;
+    border-color: var(--rp-line);
+    border-radius: 8px;
+    padding: 5px 12px;
+    font-size: 18px;
+    white-space: nowrap;
+}

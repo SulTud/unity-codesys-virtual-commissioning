@@ -19,6 +19,12 @@
     width: 480px;
 }
 
+/* Replay (ReplayOperator locks the overlay): sit above the replay timeline bar (20 + 62 px + gap). */
+.hmi--overlay.hmi--replay .panel {
+    bottom: 98px;
+    right: 20px;
+}
+
 /* 3D screen: the panel fills the whole RenderTexture. */
 .hmi--screen .panel {
     flex-grow: 1;

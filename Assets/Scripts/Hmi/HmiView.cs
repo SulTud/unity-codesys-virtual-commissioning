@@ -53,6 +53,7 @@ public class HmiView : MonoBehaviour
         root = GetComponent<UIDocument>().rootVisualElement;
         root.EnableInClassList("hmi--overlay", interactive);   // layout mode, used by Hmi.uss
         root.EnableInClassList("hmi--screen", !interactive);
+        root.EnableInClassList("hmi--replay", replayLocked);   // replay: the overlay moves up above the timeline bar
 
         alarm = Find<VisualElement>("alarm");
         linkValue = Find<Label>("link-value");

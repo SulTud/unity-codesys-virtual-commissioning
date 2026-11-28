@@ -1,0 +1,55 @@
+<!--
+  Replay viewer UI (M4 PLAY step 3, decisions 58, 63b, 67), filled by ReplayUI.cs.
+  Calm, dark and small on purpose: the machine is the content, the UI only steers time and camera.
+  Containers ignore the mouse (picking-mode Ignore); only the rp-block panels catch it, so the camera can be
+  dragged everywhere else. Element names (name="...") are looked up by ReplayUI.cs: rename them in both places.
+  (An XML comment may not contain two hyphens in a row.)
+-->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="ReplayUI.uss" />
+    <ui:VisualElement name="rp-root" class="rp-root" picking-mode="Ignore">
+
+        <!-- Top left: what the viewer is looking at (a recording of a real PLC run, never live). -->
+        <ui:VisualElement name="badge" class="rp-block rp-badge">
+            <ui:VisualElement class="rp-badge-row" picking-mode="Ignore">
+                <ui:VisualElement class="rp-dot" picking-mode="Ignore" />
+                <ui:Label text="REPLAY" class="rp-badge-title" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:Label name="badge-info" text="Loading recording" class="rp-badge-info" picking-mode="Ignore" />
+            <ui:Label text="A real PLC run, recorded. Not live." class="rp-badge-note" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <!-- Top centre: one short caption for the latest event; fades in and out. -->
+        <ui:Label name="caption" text="" class="rp-caption rp-caption--hidden" picking-mode="Ignore" />
+
+        <!-- Top right: camera presets, filled from OrbitCamera (Overview + the preset transforms). -->
+        <ui:VisualElement name="camera-bar" class="rp-block rp-segmented" />
+
+        <!-- Centre: shown when the replay reached its end. -->
+        <ui:VisualElement name="end-card" class="rp-block rp-end-card rp-hidden">
+            <ui:Label text="End of recording" class="rp-end-title" picking-mode="Ignore" />
+            <ui:Label name="end-info" text="" class="rp-end-info" picking-mode="Ignore" />
+            <ui:Button name="again-button" text="Watch again" class="rp-again" />
+        </ui:VisualElement>
+
+        <!-- Bottom left, above the bar: how to move the camera (text set by ReplayUI.cs; always visible). -->
+        <ui:Label name="hint" text="" class="rp-hint" picking-mode="Ignore" />
+
+        <!-- Bottom: transport (play / pause, speed, time) and the timeline with event markers. -->
+        <ui:VisualElement name="bar" class="rp-block rp-bar">
+            <ui:VisualElement name="play-button" class="rp-icon-button" />
+            <ui:VisualElement name="speed-bar" class="rp-speed" />
+            <ui:Label name="time-label" text="00:00 / 00:00" class="rp-time" picking-mode="Ignore" />
+            <ui:VisualElement name="track" class="rp-track">
+                <ui:VisualElement class="rp-rail" picking-mode="Ignore">
+                    <ui:VisualElement name="fill" class="rp-fill" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="markers" class="rp-markers" picking-mode="Ignore" />
+                <ui:VisualElement name="playhead" class="rp-playhead" picking-mode="Ignore" />
+                <ui:Label name="tooltip" text="" class="rp-tooltip rp-hidden" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:VisualElement name="fullscreen-button" class="rp-icon-button rp-fullscreen" />
+        </ui:VisualElement>
+
+    </ui:VisualElement>
+</ui:UXML>

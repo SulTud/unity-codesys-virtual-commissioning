@@ -41,7 +41,7 @@ public class SignalEvent
     public int v;
 }
 
-// One plant-model event: "jamArmed", "jammed", "jamCleared", "denseOn", "denseOff".
+// One plant-model event: "jamArmed", "jammed", "jamCleared", "denseOn", "denseOff", "beltCleared".
 // The replay re-creates the jam from these (the PLC never knew about it) and shows them as timeline markers.
 [Serializable]
 public class PlantEvent
