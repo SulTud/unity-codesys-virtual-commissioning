@@ -12,6 +12,7 @@ public class BoxSpawner : MonoBehaviour
     [SerializeField] float interval = 3f;           // s of BELT RUNNING time; at 0.5 m/s gives 1.5 m spacing
     [SerializeField] [Range(0f, 1f)] float redChance = 0.5f;
     [SerializeField] float boxSize = 0.3f;
+    [SerializeField] Material boxMaterial;          // M_Box (URP Lit): a real asset, so a build contains its shader (same as ReplayBoxPlayer)
     // No lifetime: a timed Destroy also removed boxes still on the belt and desynced the PLC FIFO.
     // Boxes are removed by BinSink when they reach a bin.
 
@@ -67,7 +68,9 @@ public class BoxSpawner : MonoBehaviour
         box.name = $"Box_{(red ? "Red" : "Green")}_{++spawned:000}";
         box.transform.SetPositionAndRotation(transform.position, Quaternion.identity);
         box.transform.localScale = Vector3.one * boxSize;
-        box.GetComponent<Renderer>().material.color = red ? Color.red : Color.green;
+        Renderer rend = box.GetComponent<Renderer>();
+        if (boxMaterial != null) rend.sharedMaterial = boxMaterial;   // empty: Unity's default material (fine in the Editor only)
+        rend.material.color = red ? Color.red : Color.green;          // .material = this box's own copy
         box.AddComponent<Rigidbody>();
         box.AddComponent<BoxColour>().Code = red ? BoxColour.Red : BoxColour.Green;
     }

@@ -39,6 +39,17 @@ public class PusherActuator : MonoBehaviour
         IsJammed = false;
     }
 
+    // Replay only (ReplayOperator, after the viewer jumped in time): the rod cannot "travel" through a jump,
+    // so it is put where it must be at the new time. jamState: 0 none, 1 armed, 2 jammed (from the plant events).
+    // Jammed = stuck at jamFraction (where the live jam struck); otherwise at the end the valve asks for.
+    public void SnapForReplay(int jamState)
+    {
+        if (io == null) return;
+        JamArmed = jamState == 1;
+        IsJammed = jamState == 2;
+        travel = IsJammed ? stroke * jamFraction : (io.PusherExtend ? stroke : 0f);
+    }
+
     // Gets the signal source, remembers the rest position and makes the rod kinematic.
     // Kinematic + MovePosition: the plate pushes boxes, but boxes cannot push the rod back.
     void Awake()

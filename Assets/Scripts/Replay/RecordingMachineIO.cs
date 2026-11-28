@@ -70,6 +70,14 @@ public class RecordingMachineIO : MonoBehaviour, IMachineIO
         file.header.scene = gameObject.scene.name;
     }
 
+    // Called by ReplayMode BEFORE this component's Awake (decision 66): forward to the replay source instead of
+    // the live PLC, and record nothing (a replay of a replay would only copy the file).
+    public void ConfigureForReplay(MonoBehaviour replaySource)
+    {
+        innerSource = replaySource;
+        record = false;
+    }
+
     // Seconds since the recording started; the time base of every entry in the file.
     float Now => Time.time - startTime;
 

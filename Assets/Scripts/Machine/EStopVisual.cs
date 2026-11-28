@@ -15,6 +15,10 @@ public class EStopVisual : MonoBehaviour
 
     Vector3 releasedLocalPos;   // where the mushroom sits when released (its position in the model)
     Vector3 pushedOffsetLocal;  // the travel expressed in the parent's space (so localPosition can be used)
+    ReplayMachineIO replaySource;   // replay: the recorded button position replaces OperatorPanel (which is off)
+
+    // Replay (decision 66): follow the recorded E-stop button instead of the operator panel.
+    public void UseReplaySource(ReplayMachineIO source) => replaySource = source;
 
     // Remembers the released position and converts the travel into the parent's space once.
     // Fail fast on a wrong Inspector setup.
@@ -36,6 +40,7 @@ public class EStopVisual : MonoBehaviour
     // Places the mushroom every frame from the button's position (two fixed positions, no animation).
     void Update()
     {
-        mushroom.localPosition = releasedLocalPos + (panel.EStopPushedIn ? pushedOffsetLocal : Vector3.zero);
+        bool pushedIn = replaySource != null ? replaySource.EStopPushedIn : panel.EStopPushedIn;
+        mushroom.localPosition = releasedLocalPos + (pushedIn ? pushedOffsetLocal : Vector3.zero);
     }
 }

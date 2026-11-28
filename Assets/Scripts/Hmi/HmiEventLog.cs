@@ -12,6 +12,7 @@ public class HmiEventLog : MonoBehaviour
 
     IMachineIO io;
     readonly List<string> entries = new();   // newest first
+    bool externalFeed;                       // replay: lines come from the recording (SetEntries), not from watching io
 
     // Last values seen, to detect changes. -1 = nothing logged yet.
     bool wasConnected;
@@ -37,9 +38,23 @@ public class HmiEventLog : MonoBehaviour
         }
     }
 
+    // Replay (decision 66): stop watching io; ReplayOperator sets the lines from the recording, so they carry the
+    // recorded times and stay right when the viewer scrubs backwards (watching io would log a jump as a new line).
+    public void UseExternalFeed() => externalFeed = true;
+
+    // Replay: replaces all lines at once (newest first, at most maxEntries are kept).
+    public void SetEntries(IReadOnlyList<string> newestFirst)
+    {
+        entries.Clear();
+        for (int i = 0; i < newestFirst.Count && i < maxEntries; i++) entries.Add(newestFirst[i]);
+        Version++;
+    }
+
     // Compares the PLC link, state and fault code with the last frame and adds a line when they change.
     void Update()
     {
+        if (externalFeed) return;
+
         // Link changes first: while not connected, state and faultCode are -1 and mean nothing.
         bool connected = io.IsConnected;
         if (connected != wasConnected)

@@ -204,6 +204,7 @@ MonoBehaviour:
   interval: 3
   redChance: 0.5
   boxSize: 0.3
+  boxMaterial: {fileID: 2100000, guid: db0b7fe9364d3034a8240aeaa208e6f2, type: 2}
 --- !u!4 &110613697
 Transform:
   m_ObjectHideFlags: 0
@@ -214,6 +215,153 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 1.7, y: 0.75, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &150879932
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 150879934}
+  - component: {fileID: 150879933}
+  m_Layer: 0
+  m_Name: ReplayMode
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &150879933
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 150879932}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00a11009c51768643bd3dc8e0f9ebeab, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ConveyorTwin::ReplayMode
+  replay: 0
+  recorder: {fileID: 1655770650}
+  replaySource: {fileID: 177049485}
+  replayRoot: {fileID: 177049484}
+  liveOnlyObjects:
+  - {fileID: 247809675}
+  - {fileID: 110613695}
+  - {fileID: 1392383329}
+  liveOnlyComponents:
+  - {fileID: 1439289120}
+  - {fileID: 344947273}
+--- !u!4 &150879934
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 150879932}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.67079, y: 1.17358, z: -0.53897}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &177049484
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 177049489}
+  - component: {fileID: 177049488}
+  - component: {fileID: 177049485}
+  - component: {fileID: 177049487}
+  - component: {fileID: 177049486}
+  m_Layer: 0
+  m_Name: Replay
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!114 &177049485
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 177049484}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90e731937e1bf894f910015b97b3b38a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ConveyorTwin::ReplayMachineIO
+--- !u!114 &177049486
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 177049484}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d6fd3632623cec48b8cb183e7a4ee5c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ConveyorTwin::ReplayBoxPlayer
+  boxMaterial: {fileID: 2100000, guid: db0b7fe9364d3034a8240aeaa208e6f2, type: 2}
+--- !u!114 &177049487
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 177049484}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91bc487cc405b52419fbbc08376c1819, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ConveyorTwin::ReplayOperator
+  hmiOverlay: {fileID: 1368451602}
+  hmiScreen: {fileID: 814518218}
+  eventLog: {fileID: 1516196965}
+  eStopVisual: {fileID: 322902031}
+  pusher: {fileID: 2097525449}
+--- !u!114 &177049488
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 177049484}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b1588d2891ab5cf419a437e0f8ffada2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ConveyorTwin::ReplayController
+  fileName: run_20261126_222318.json
+  playOnLoad: 1
+  skipSeconds: 5
+--- !u!4 &177049489
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 177049484}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.67079, y: 1.17358, z: -0.53897}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -792,6 +940,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -2106554434718477955, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 7d6a8537c59218d4da6bb48b78d93ea2, type: 2}
+    - target: {fileID: -127795641504282680, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 250caade9acc3454592fdb01069648ba, type: 2}
     - target: {fileID: 919132149155446097, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
       propertyPath: m_Name
       value: pusher
@@ -800,6 +956,10 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 4554568795580960408, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: d2cecb5e486466342a411f8103142035, type: 2}
     - target: {fileID: 6008438966244036373, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
       propertyPath: m_LocalPosition.x
       value: 1.547
@@ -868,9 +1028,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -527372703783315337, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1058209502}
-    - targetCorrespondingSourceObject: {fileID: -527372703783315337, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1058209501}
     - targetCorrespondingSourceObject: {fileID: 3798649641942123625, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1841548044}
@@ -958,21 +1115,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: -2630425092375479345, guid: c61e452b51b5e0a478f7bdb26b164209, type: 3}
   m_PrefabInstance: {fileID: 1058209487}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1058209501
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1058209496}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 811391b72f10885418cdf406603cce66, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: ConveyorTwin.OpcUa::OpcUaMachineIO
-  endpointUrl: opc.tcp://127.0.0.1:4840
-  nodeIdPrefix: ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.
-  publishingIntervalMs: 100
 --- !u!114 &1058209502
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1677,3 +1819,5 @@ SceneRoots:
   - {fileID: 1392383331}
   - {fileID: 1516196966}
   - {fileID: 1655770651}
+  - {fileID: 177049489}
+  - {fileID: 150879934}

@@ -27,8 +27,10 @@ public class HmiView : MonoBehaviour
     VisualElement root, alarm;
     Label linkValue, stateValue, alarmTitle, alarmHint, alarmHint2;
     Label motorValue, pusherValue, passedValue, pushedValue;
-    readonly List<VisualElement> buttons = new();
+    readonly List<VisualElement> buttons = new();                          // buttons connected to the mouse (live overlay only)
+    readonly Dictionary<HmiButton, VisualElement> buttonElements = new();  // all three, in every view (for the replay look)
     readonly List<Label> logRows = new();
+    bool replayLocked;   // replay: the overlay keeps its layout but its buttons do not react (ReplayOperator)
     int shownLogVersion = -1;   // eventLog.Version currently on screen; -1 = draw on the next frame
 
     // Gets the signal source and the event log once.
@@ -77,8 +79,13 @@ public class HmiView : MonoBehaviour
         }
         shownLogVersion = -1;
 
+        buttonElements.Clear();
+        buttonElements[HmiButton.Start] = root.Q("start-button");
+        buttonElements[HmiButton.Stop] = root.Q("stop-button");
+        buttonElements[HmiButton.Reset] = root.Q("reset-button");
+
         buttons.Clear();
-        if (interactive)
+        if (interactive && !replayLocked)
         {
             SetupButton("start-button", HmiButton.Start);
             SetupButton("stop-button", HmiButton.Stop);
@@ -89,6 +96,18 @@ public class HmiView : MonoBehaviour
             // Mirror: no element may catch the mouse (its panel draws into a texture, screen clicks mean nothing there).
             root.Query<VisualElement>().ForEach(e => e.pickingMode = PickingMode.Ignore);
         }
+    }
+
+    // Replay (decision 66): called by ReplayOperator before this view starts. The overlay keeps its place and
+    // look, but its buttons are not connected to the mouse: the viewer watches a recording and presses nothing.
+    public void LockForReplay() => replayLocked = true;
+
+    // Replay: shows a recorded button position (lit while the recorded operator held it). Look only:
+    // no ButtonChanged event and no log line (the log lines come from the recording, ReplayOperator).
+    public void ShowRecordedPress(HmiButton button, bool pressed)
+    {
+        if (buttonElements.TryGetValue(button, out VisualElement b) && b != null && b.ClassListContains("pressed") != pressed)
+            b.EnableInClassList("pressed", pressed);
     }
 
     // Releases any button still held and disconnects the callbacks.
