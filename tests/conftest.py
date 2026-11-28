@@ -9,6 +9,7 @@ File map (each block below starts with a "--- N." comment):
   0. Imports
   1. plc_session: ONE connection for the whole run; at the end the machine is left stopped
   2. bring_to_known_state(): inputs idle, E-stop press + release, Reset, STOPPED, cylinder home, belt empty (decisions 42, 46c)
+  2b. empty_fifo(): forgets old box colours through a tracking fault (decision 64: a plain Reset keeps them)
   3. finish_pending_push(): completes a push left unfinished earlier (decision 34: it survives Reset)
   4. belt: the belt clock (decision 49d), running for the whole run
   5. cylinder: the simulated pusher, running for the whole run; first clean-up at session start
@@ -21,8 +22,10 @@ import time
 
 import pytest
 
-from plant import BELT, STROKE_TIME, BeltClock, Cylinder, start_machine, stop_machine
-from plc import ESTOP, FAULT, POSITION_DELAY, RESPONSE_TIMEOUT, STOPPED, Plc, describe
+from plant import BELT, STROKE_TIME, BeltClock, Cylinder, colour_pass_belt_stopped, start_machine, stop_machine
+from plc import ESTOP, FAULT, FIFO_OVERFLOW, POSITION_DELAY, RED, RESPONSE_TIMEOUT, STOPPED, Plc, describe
+
+FIFO_SLOTS = 8  # FB_Sorter fifo: ARRAY[0..7]; one more colour edge than this always gives FIFO_OVERFLOW
 
 
 # --- 1. One connection for the whole test run (scope="session" = created once, shared by all tests) ---
@@ -39,18 +42,21 @@ def plc_session():
 
 
 # --- 2. Known state through signals only (decision 42): same steps an operator would do ---
-def bring_to_known_state(plc: Plc, cylinder: Cylinder) -> None:
-    """Inputs idle -> E-stop press + release -> Reset -> STOPPED; Reset a second time if a sorter fault was latched.
+def bring_to_known_state(plc: Plc, cylinder: Cylinder, force_empty_fifo: bool = False) -> None:
+    """Inputs idle -> E-stop press + release -> Reset -> STOPPED; Reset a second time if a sorter fault was latched;
+    then empty the PLC's FIFO if old box colours may still be in it (2b).
 
+    `force_empty_fifo`: always empty it (session start, after a failed test: the PLC's memory is unknown there).
     If STOPPED is not reached, raise: pytest then reports the test as ERROR (it did not start), not as FAIL.
     """
     cylinder.jammed = False  # a jam left by a failed test must not leak into the next one
-    BELT.forget_boxes()  # no box between the sensors (the Reset below also empties the PLC's FIFO)
+    leftover = BELT.has_boxes()  # boxes the last test fed but never brought to the eye: their colours may still be in the FIFO
+    BELT.forget_boxes()  # no box between the sensors any more (the PLC side is emptied in 2b if needed)
     plc.write_idle_inputs()  # buttons released, beam free, no colour
     plc.write("eStop", True)  # E-stop wins from every state (STOPPED, RUNNING, FAULT, ...); valve off
     plc.wait_for("state", ESTOP)
     plc.write("eStop", False)  # released: ESTOP now waits for Reset
-    plc.pulse("resetButton")  # accepted Reset also clears the FIFO (decision 27b)
+    plc.pulse("resetButton")  # accepted; since decision 64 it keeps the FIFO (E-stop does not break the tracking)
 
     if plc.read("state") == FAULT:  # a latched sorter fault comes back after the E-stop Reset (decision 35)
         plc.wait_for("pusherRetracted", True, timeout=STROKE_TIME + RESPONSE_TIMEOUT)  # FAULT Reset needs the rod home (decision 46c)
@@ -64,6 +70,32 @@ def bring_to_known_state(plc: Plc, cylinder: Cylinder) -> None:
         raise RuntimeError(
             f"known state not reached ({error}); state = {describe('state', state)}; test not started"
         ) from None
+
+    if force_empty_fifo or leftover:
+        empty_fifo(plc)
+
+
+# --- 2b. Empty the FIFO through signals only (decision 64: only a tracking fault's Reset clears it) ---
+def empty_fifo(plc: Plc) -> None:
+    """Colour edges on the stopped belt until FIFO_OVERFLOW (at most 9), then its Reset, which clears the FIFO.
+
+    Black-box (decision 40): the number of old entries cannot be read, so we fill the FIFO until it overflows;
+    with k old entries this takes 9 - k edges (~0.4 s each). Must run BEFORE the belt runs again: old entries
+    would expire on a running belt and give BOX_MISSING. Same steps an operator could do; no test-only PLC input.
+    """
+    for _ in range(FIFO_SLOTS + 1):
+        colour_pass_belt_stopped(plc, RED)  # one colour edge; waits BOX_GAP afterwards, so the PLC has seen it
+        if plc.read("state") == FAULT:
+            break  # overflow reached
+    try:
+        plc.wait_for("state", FAULT)
+        plc.check({"faultCode": FIFO_OVERFLOW})
+        plc.pulse("resetButton")  # beam free, rod home -> accepted; a tracking fault's Reset clears the FIFO
+        plc.wait_for("state", STOPPED)
+    except AssertionError as error:
+        raise RuntimeError(f"FIFO could not be emptied ({error}); test not started") from None
+    finally:
+        BELT.forget_boxes()  # the edges above were not real boxes
 
 
 # --- 3. Finish a push the PLC still remembers (decision 34): run the belt once, let the cylinder complete it ---
@@ -98,8 +130,8 @@ def cylinder(plc_session: Plc, belt: BeltClock):
     model = Cylinder(plc_session)
     model.start()
     try:
-        bring_to_known_state(plc_session, model)
-        finish_pending_push(plc_session)  # an earlier (manual or aborted) run may have left a push behind
+        bring_to_known_state(plc_session, model, force_empty_fifo=True)  # an earlier run (or Unity) may have left colours behind
+        finish_pending_push(plc_session)  # an earlier (manual or aborted) run may have left a push behind; FIFO is empty, so no BOX_MISSING
         yield model
     finally:
         model.stop()
@@ -128,5 +160,5 @@ def plc(request, plc_session: Plc, cylinder: Cylinder, belt: BeltClock):
     bring_to_known_state(plc_session, cylinder)
     yield plc_session
     if getattr(request.node, "test_failed", False):
-        bring_to_known_state(plc_session, cylinder)
+        bring_to_known_state(plc_session, cylinder, force_empty_fifo=True)  # PLC memory unknown after a failure
         finish_pending_push(plc_session)

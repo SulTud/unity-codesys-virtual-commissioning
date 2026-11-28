@@ -20,6 +20,7 @@ File map (each block below starts with a "--- N." comment):
   7. F6 E-stop during FAULT: each stop needs its own Reset
   8. J1 jam while extending -> EXTEND_TIMEOUT; Reset refused until the rod is home; push repeats
   9. J2 jam while retracting -> RETRACT_TIMEOUT; Reset refused until the rod is home; push completes
+ 10. J3 a jam does not erase the tracking: the green box behind the jammed push still passes (R1, decision 64)
 """
 
 # --- 0. Imports and tolerances ---
@@ -33,6 +34,7 @@ from plant import (
     box_reaches_eye,
     colour_pass,
     colour_pass_belt_stopped,
+    pass_box_expect_passed,
     pass_box_expect_pushed,
     start_machine,
 )
@@ -286,3 +288,30 @@ def test_j2_jam_while_retracting(plc: Plc, cylinder: Cylinder) -> None:
     plc.wait_for("countPushed", pushed_before + 1)
     plc.wait_for("motorOn", True)
     plc.check({"pusherExtend": False, "faultCode": NO_FAULT})
+
+
+# --- 10. J3 A jam does not erase the tracking (finding R1 of the first replay recording, decision 64) ---
+def test_j3_jam_keeps_tracking(plc: Plc, cylinder: Cylinder) -> None:
+    """Red box pushed, green box behind it already seen by the colour sensor; the rod jams -> EXTEND_TIMEOUT.
+
+    The belt was held during the push and stood still in FAULT, so no box moved: the green box's colour
+    is still right and it must pass after Reset + Start. Same timeline as the recording run_20261126_222318.
+    Old PLC (decision 27b): the FAULT Reset cleared the FIFO -> the green box was unknown -> pushed.
+    """
+    start_machine(plc)
+    colour_pass(plc, RED)  # box R: will be pushed
+    colour_pass(plc, GREEN)  # box G, 1.5 s of belt behind R: its colour is stored BEFORE the jam
+    pushed_before = plc.read("countPushed")
+    beam_pass(plc)  # R reaches the eye (takes R's entry); G is still between the sensors
+    t_extend = plc.wait_for("pusherExtend", True, timeout=POSITION_DELAY + RESPONSE_TIMEOUT)  # EXTEND starts, belt held
+
+    jam_and_expect_timeout(plc, cylinder, t_extend, EXTEND_TIMEOUT)
+    reset_refused_until_rod_home(plc, cylinder, EXTEND_TIMEOUT)  # cylinder fault: this Reset must keep the FIFO
+
+    start_machine(plc)
+    plc.wait_for("pusherExtend", True)  # R's push is repeated (decision 34)
+    plc.wait_for("countPushed", pushed_before + 1, timeout=PUSH_DONE_TIMEOUT)
+    plc.wait_for("motorOn", True)
+
+    pass_box_expect_passed(plc)  # G kept its entry -> passes (old PLC: pushed as unknown)
+    plc.check({"faultCode": NO_FAULT})

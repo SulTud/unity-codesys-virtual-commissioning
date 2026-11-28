@@ -33,6 +33,7 @@ public class RecordingMachineIO : MonoBehaviour, IMachineIO
     readonly int[] lastOutputs = new int[10];   // last recorded output values
     bool haveOutputs;                           // false until the first snapshot is written
     float startTime;
+    float lastFrameTime;                        // Now at the last recorded frame; Time.time is not reliable during Play stop
     float nextSample;
     int jamState;                               // 0 none, 1 armed, 2 jammed (last recorded)
     bool denseState;                            // last recorded dense infeed state
@@ -107,6 +108,7 @@ public class RecordingMachineIO : MonoBehaviour, IMachineIO
     void LateUpdate()
     {
         if (!record || saved) return;
+        lastFrameTime = Now;  // recording length for the save log
         RecordOutputs();
         RecordPlantEvents();
         if (Time.time >= nextSample)
@@ -218,7 +220,7 @@ public class RecordingMachineIO : MonoBehaviour, IMachineIO
             string path = Path.Combine(dir, $"run_{DateTime.Now:yyyyMMdd_HHmmss}.json");
             File.WriteAllText(path, JsonUtility.ToJson(file));
             Debug.Log($"[Recorder] Saved {file.signals.Count} signals, {file.plantEvents.Count} plant events, " +
-                      $"{file.boxes.Count} boxes, {file.samples.Count} box samples ({Now:F1} s) to StreamingAssets/Replays/{Path.GetFileName(path)}");
+                      $"{file.boxes.Count} boxes, {file.samples.Count} box samples ({lastFrameTime:F1} s) to StreamingAssets/Replays/{Path.GetFileName(path)}");
         }
         catch (Exception e)
         {

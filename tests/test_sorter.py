@@ -18,7 +18,7 @@ File map (each block below starts with a "--- N." comment):
   3. A3 unknown box pushed (fail-safe)
   4. A4 FIFO order with three boxes between the sensors
   5. A5 normal Stop keeps the FIFO
-  6. T5 E-stop during a push: valve off, push repeated after Reset + Start
+  6. T5 E-stop during a push: valve off, push repeated after Reset + Start, box behind keeps its colour
   7. T6 red box in the beam during an E-stop: still pushed after the restart
   8. T7 normal Stop while a red box travels: virtual encoder waits only the remaining travel
   9. T7b normal Stop while the pusher extends: valve stays on, sequence paused
@@ -118,9 +118,13 @@ def test_a5_normal_stop_keeps_fifo(plc: Plc) -> None:
     pass_box_expect_passed(plc)  # remembered as green; a cleared FIFO would make it unknown -> pushed
 
 
-# --- 6. T5 E-stop during a push (decision 34) ---
+# --- 6. T5 E-stop during a push (decisions 34, 64) ---
 def test_t5_estop_during_push(plc: Plc) -> None:
-    """E-stop removes energy at once (valve off) but keeps the push; Reset clears the FIFO; Start repeats the push."""
+    """E-stop removes energy at once (valve off) but keeps the push; Reset keeps the FIFO; Start repeats the push.
+
+    Decision 64: the belt stood still during the E-stop, so the tracking is still right; the green box
+    behind must pass. Old PLC (decision 27b): the Reset cleared the FIFO -> the green box was pushed.
+    """
     start_machine(plc)
     colour_pass(plc, RED)  # box at the pusher
     colour_pass(plc, GREEN)  # box behind it, still between the sensors
@@ -134,7 +138,7 @@ def test_t5_estop_during_push(plc: Plc) -> None:
     plc.check({"motorOn": False, "redLamp": True})
 
     plc.write("eStop", False)
-    plc.pulse("resetButton")  # accepted Reset clears the FIFO: the green entry is gone
+    plc.pulse("resetButton")  # accepted; the E-stop Reset keeps the FIFO (decision 64): the green entry stays
     plc.wait_for("state", STOPPED)
     plc.check({"countPushed": pushed_before})  # the aborted push was not counted
 
@@ -144,7 +148,7 @@ def test_t5_estop_during_push(plc: Plc) -> None:
     plc.wait_for("countPushed", pushed_before + 1, timeout=PUSH_DONE_TIMEOUT)
     plc.wait_for("motorOn", True)
 
-    pass_box_expect_pushed(plc)  # the green box has no FIFO entry any more -> unknown -> pushed (fail-safe)
+    pass_box_expect_passed(plc)  # the green box kept its entry -> passes (old PLC: entry cleared -> pushed)
 
 
 # --- 7. T6 Red box sitting in the beam during an E-stop (finding #4) ---
