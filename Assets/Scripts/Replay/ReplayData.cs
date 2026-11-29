@@ -70,3 +70,28 @@ public class BoxSample
     public float rx, ry, rz, rw;
     public float s;
 }
+
+// ---------- Caption override file (decision 67 C, extended 2026-11-29 to option B: replace AND add) ----------
+// Optional hand-written file next to a recording: <recording name>.captions.json. The automatic captions work for
+// any recording; this file lets the final recording say more where it matters. Not part of the recording itself,
+// so re-recording never loses it silently: an entry that no longer matches is reported as a warning.
+
+// Whole file: a list of entries (JsonUtility needs a class around the list).
+[Serializable]
+public class CaptionFile
+{
+    public List<CaptionEntry> captions = new List<CaptionEntry>();
+}
+
+// One entry. With `match`: replaces the automatic marker with that title (e.g. "RESET refused") nearest to t
+// (within 1 s). Without `match`: adds a new note marker at t. Empty fields keep the automatic value.
+// camera = preset name to fly to ("Overview", "Sensors", "Pusher", "HMI"), "none" = no camera move.
+[Serializable]
+public class CaptionEntry
+{
+    public float t;
+    public string match;
+    public string title;
+    public string caption;
+    public string camera;
+}

@@ -440,7 +440,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b1588d2891ab5cf419a437e0f8ffada2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ConveyorTwin::ReplayController
-  fileName: run_20261126_222318.json
+  fileName: run_20261129_152954.json
   playOnLoad: 1
   skipSeconds: 5
 --- !u!4 &177049489
@@ -621,7 +621,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: ConveyorTwin::ReplayUI
   orbit: {fileID: 177049490}
   captionSeconds: 4
+  minCaptionSeconds: 2.5
+  readingCharsPerSecond: 15
   markerLeadSeconds: 1
+  autoCamera: 1
+  autoCameraIdleSeconds: 4
 --- !u!114 &325611077
 MonoBehaviour:
   m_ObjectHideFlags: 0

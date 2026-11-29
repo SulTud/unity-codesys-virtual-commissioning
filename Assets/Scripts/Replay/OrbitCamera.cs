@@ -53,17 +53,21 @@ public class OrbitCamera : MonoBehaviour
         }
     }
 
-    // Index of the first preset whose name contains "Pusher" (the jam markers fly there, decision 63b), else 0.
-    public int PusherPresetIndex
+    // Index of the first preset whose name contains `name` (ignoring case), e.g. "Pusher" for the jam markers
+    // (decision 63b); -1 if there is none, so a wrong name in the caption file moves nothing.
+    public int PresetIndexOf(string name)
     {
-        get
-        {
-            IReadOnlyList<string> names = PresetNames;
-            for (int i = 0; i < names.Count; i++)
-                if (names[i].Contains("Pusher")) return i;
-            return 0;
-        }
+        if (string.IsNullOrEmpty(name)) return -1;
+        IReadOnlyList<string> names = PresetNames;
+        for (int i = 0; i < names.Count; i++)
+            if (names[i].IndexOf(name, System.StringComparison.OrdinalIgnoreCase) >= 0) return i;
+        return -1;
     }
+
+    // Seconds since the viewer last moved the camera by hand (unscaled: also counts while paused). The replay UI
+    // flies to an event's camera preset only when this is long enough: it never takes the camera out of a viewer's hand.
+    public float IdleSeconds => Time.unscaledTime - lastManualMove;
+    float lastManualMove = float.NegativeInfinity;   // never moved yet = idle
 
     // Reads the start pose as the Overview preset and converts every preset transform into an orbit view.
     void Awake()
@@ -140,6 +144,7 @@ public class OrbitCamera : MonoBehaviour
         {
             transitionT = 1f;      // the viewer took over: stop a running preset flight
             ActivePreset = -1;
+            lastManualMove = Time.unscaledTime;
         }
         else if (transitionT < 1f)
         {

@@ -280,6 +280,8 @@
 .rp-marker--estop .rp-tick { background-color: var(--rp-estop); }
 .rp-marker--fault .rp-tick { background-color: var(--rp-fault); }
 .rp-marker--injection .rp-tick { background-color: var(--rp-injection); }
+/* Info: a note from the caption file, not a machine event: short and faint, so it never competes with the events. */
+.rp-marker--info .rp-tick { background-color: rgba(255, 255, 255, 0.35); height: 10px; }
 
 .rp-playhead {
     position: absolute;

@@ -24,6 +24,10 @@ public class ReplayController : MonoBehaviour
     public ReplayFile File { get; private set; }
     public bool IsLoaded => File != null;
 
+    // Optional caption overrides from "<recording>.captions.json" next to the recording; null if there is none.
+    // Set before Loaded is raised, so the UI can apply it when it builds the markers.
+    public CaptionFile Captions { get; private set; }
+
     // Playhead: seconds since the recording started. 0 while not loaded.
     public float Time { get; private set; }
 
@@ -74,6 +78,8 @@ public class ReplayController : MonoBehaviour
             yield break;
         }
 
+        yield return LoadCaptions(path);
+
         File = file;
         Duration = LastTime(file);
         Time = 0f;
@@ -81,6 +87,33 @@ public class ReplayController : MonoBehaviour
                   $"commit {file.header.repoCommit}{(file.header.plcUncommitted ? " (PLC uncommitted)" : "")}");
         Loaded?.Invoke();
         if (playOnLoad) Play();
+    }
+
+    // Reads the optional caption file next to the recording (same folder, ".captions.json" instead of ".json").
+    // Missing file = normal (automatic captions only), so it is an info line, not an error. A broken file is an
+    // error but does not stop the replay: the automatic captions still work.
+    IEnumerator LoadCaptions(string recordingUrl)
+    {
+        Captions = null;
+        string url = System.IO.Path.ChangeExtension(recordingUrl, ".captions.json");      // also works on a Web URL
+        string shortName = System.IO.Path.ChangeExtension(fileName, ".captions.json");
+
+        using UnityWebRequest request = UnityWebRequest.Get(url);
+        yield return request.SendWebRequest();
+        if (request.result != UnityWebRequest.Result.Success)
+        {
+            Debug.Log($"[Replay] No caption file ({shortName}): automatic captions only.");
+            yield break;
+        }
+        try
+        {
+            Captions = JsonUtility.FromJson<CaptionFile>(request.downloadHandler.text);
+            Debug.Log($"[Replay] Caption file {shortName}: {Captions?.captions?.Count ?? 0} entries.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[Replay] {shortName} is not valid JSON, ignored: {e.Message}", this);
+        }
     }
 
     // Time of the last entry in any of the lists = length of the recording.

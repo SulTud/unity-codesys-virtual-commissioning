@@ -14,8 +14,12 @@ using UnityEngine.UIElements;
 public class ReplayUI : MonoBehaviour
 {
     [SerializeField] OrbitCamera orbit;              // camera presets; also asks IsPointerOverUi before it reacts to a drag
-    [SerializeField] float captionSeconds = 4f;      // how long a caption stays after its event
+    [SerializeField] float captionSeconds = 4f;      // how long a caption stays after its event (at least; longer texts stay longer)
+    [SerializeField] float minCaptionSeconds = 2.5f; // a caption is never replaced sooner: the next one waits (short delay) instead
+    [SerializeField] float readingCharsPerSecond = 15f; // subtitle reading speed: an 80-character caption stays ~5.3 s
     [SerializeField] float markerLeadSeconds = 1f;   // a marker click jumps this much before the event, so it is seen happening
+    [SerializeField] bool autoCamera = true;         // fly to an event's camera preset while the replay plays through it
+    [SerializeField] float autoCameraIdleSeconds = 4f; // ...but only if the viewer has not moved the camera for this long
 
     static readonly float[] Speeds = { 1f, 2f, 4f };
 
@@ -29,6 +33,8 @@ public class ReplayUI : MonoBehaviour
     bool dragging;
     int shownSecond = -1;     // time label is rebuilt only when the whole second changes
     int shownCaption = -2;    // index of the marker whose caption is on screen (-1 = none)
+    float lastNow;            // playhead of the previous frame: markers between lastNow and now were played through
+    float[] captionStart, captionEnd;   // when each marker's caption is on screen (see BuildCaptionSchedule)
 
     // Finds the controller (on the parent Replay object) and waits for the recording.
     void Awake()
@@ -41,12 +47,21 @@ public class ReplayUI : MonoBehaviour
             return;
         }
         controller.Loaded += OnLoaded;
+        controller.Seeked += OnSeeked;
     }
 
     void OnDestroy()
     {
-        if (controller != null) controller.Loaded -= OnLoaded;
+        if (controller != null)
+        {
+            controller.Loaded -= OnLoaded;
+            controller.Seeked -= OnSeeked;
+        }
     }
+
+    // After a jump (scrub, arrow keys, marker click) the markers in between were skipped, not played through:
+    // they must not trigger a camera flight.
+    void OnSeeked() => lastNow = controller.Time;
 
     // Looks up the layout elements and connects the controls (UIDocument builds its tree in OnEnable).
     void OnEnable()
@@ -139,6 +154,10 @@ public class ReplayUI : MonoBehaviour
         endInfo.text = $"{Clock(controller.Duration)}  ·  {controller.File.boxes.Count} boxes";
 
         markers = ReplayEvents.BuildMarkers(controller.File);
+        foreach (string w in ReplayEvents.ApplyCaptions(markers, controller.Captions))
+            Debug.LogWarning($"[Replay] Caption file: {w}");      // visible, so a caption is never lost silently
+        lastNow = controller.Time;
+        BuildCaptionSchedule();
         markerLayer.Clear();
         for (int i = 0; i < markers.Count; i++) markerLayer.Add(CreateMarker(i));
     }
@@ -154,6 +173,7 @@ public class ReplayUI : MonoBehaviour
             ReplayEvents.MarkerKind.EStop => "rp-marker--estop",
             ReplayEvents.MarkerKind.Fault => "rp-marker--fault",
             ReplayEvents.MarkerKind.Injection => "rp-marker--injection",
+            ReplayEvents.MarkerKind.Info => "rp-marker--info",
             _ => "rp-marker--operator",
         });
         var tick = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -172,7 +192,7 @@ public class ReplayUI : MonoBehaviour
         hit.RegisterCallback<ClickEvent>(evt =>
         {
             controller.Seek(m.t - markerLeadSeconds);
-            if (m.focusPusher && orbit != null) orbit.GoToPreset(orbit.PusherPresetIndex);   // decision 63b
+            FlyTo(m.camera);   // decision 63b, now for every marker that names a camera preset
             evt.StopPropagation();
         });
         return hit;
@@ -223,22 +243,67 @@ public class ReplayUI : MonoBehaviour
                 cameraButtons[i].EnableInClassList("rp-seg--active", orbit.ActivePreset == i);
 
         UpdateCaption(now);
+        AutoCamera(now);
 
         bool ended = !controller.Playing && now >= controller.Duration - 0.05f;
         endCard.EnableInClassList("rp-hidden", !ended);
     }
 
-    // Caption = the latest marker at or before now, for captionSeconds; otherwise faded out (text kept for the fade).
+    // When each caption is shown, computed once per recording (found 2026-11-29: RESET + START pressed 1 s apart
+    // replaced the RESET caption after 1 s, unreadable). Rules:
+    //   start = the event time, or later if the previous caption has not been up for minCaptionSeconds yet;
+    //   length = captionSeconds, or the reading time of the text if longer; cut off when the next caption starts.
+    // A fixed table instead of a running queue: scrubbing to any time shows exactly what normal playback shows there.
+    void BuildCaptionSchedule()
+    {
+        int n = markers.Count;
+        captionStart = new float[n];
+        captionEnd = new float[n];
+        for (int i = 0; i < n; i++)
+            captionStart[i] = i == 0 ? markers[i].t : Mathf.Max(markers[i].t, captionStart[i - 1] + minCaptionSeconds);
+        for (int i = 0; i < n; i++)
+        {
+            float length = Mathf.Max(captionSeconds, markers[i].caption.Length / Mathf.Max(1f, readingCharsPerSecond));
+            captionEnd[i] = i + 1 < n ? Mathf.Min(captionStart[i] + length, captionStart[i + 1]) : captionStart[i] + length;
+        }
+    }
+
+    // Caption = the scheduled caption at this time, if any; otherwise faded out (text kept for the fade).
     void UpdateCaption(float now)
     {
         int index = -1;
-        if (markers != null)
+        if (markers != null && captionStart != null)
             for (int i = markers.Count - 1; i >= 0; i--)
-                if (markers[i].t <= now) { if (now - markers[i].t <= captionSeconds) index = i; break; }
+                if (captionStart[i] <= now) { if (now < captionEnd[i]) index = i; break; }
         if (index == shownCaption) return;
         shownCaption = index;
         if (index >= 0) caption.text = markers[index].caption;
         caption.EnableInClassList("rp-caption--hidden", index < 0);
+    }
+
+    // Automatic camera (his decision 2026-11-29, option B): when normal playback passes a marker that names a camera
+    // preset (jam, cylinder timeout -> Pusher; dense infeed, BOX_TOO_LONG -> Sensors), fly there, but only if the
+    // viewer has not moved the camera for autoCameraIdleSeconds. A viewer who is looking around keeps the camera;
+    // a viewer who is just watching does not miss the moment. Jumps never trigger it (OnSeeked moves lastNow).
+    void AutoCamera(float now)
+    {
+        float from = lastNow;
+        lastNow = now;
+        if (!autoCamera || orbit == null || markers == null || !controller.Playing || now <= from) return;
+        if (orbit.IdleSeconds < autoCameraIdleSeconds) return;
+
+        string target = null;
+        foreach (ReplayEvents.Marker m in markers)
+            if (m.t > from && m.t <= now && m.camera != null) target = m.camera;   // several in one frame (4x speed): the last wins
+        FlyTo(target);
+    }
+
+    // Flies to the preset with this name; nothing if the name is empty or no preset has it.
+    void FlyTo(string preset)
+    {
+        if (orbit == null || string.IsNullOrEmpty(preset)) return;
+        int index = orbit.PresetIndexOf(preset);
+        if (index >= 0) orbit.GoToPreset(index);
     }
 
     // ---------- Timeline scrubbing: press, drag and release on the track ----------

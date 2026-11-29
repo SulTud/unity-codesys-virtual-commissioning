@@ -61,8 +61,11 @@ public static class ReplayEvents
 
     // ---------- Part 2: timeline markers and captions (decision 67: automatic, short) ----------
 
-    // Colour group of a marker on the timeline.
-    public enum MarkerKind { Operator, EStop, Fault, Injection }
+    // Colour group of a marker on the timeline. Info = a note added by the caption file (no machine event).
+    public enum MarkerKind { Operator, EStop, Fault, Injection, Info }
+
+    // Camera preset names used by the automatic markers (must match the preset objects of OrbitCamera).
+    public const string CamPusher = "Pusher", CamSensors = "Sensors";
 
     // One moment worth explaining: where it sits on the timeline, a short title (tooltip) and a one-line caption.
     public struct Marker
@@ -71,7 +74,7 @@ public static class ReplayEvents
         public MarkerKind kind;
         public string title;
         public string caption;
-        public bool focusPusher;   // clicking it moves the camera to the pusher (decision 63b)
+        public string camera;      // preset to show this moment (click, or automatic while the viewer is idle); null = none
     }
 
     const float ReactionWindow = 1.0f;   // s: a PLC reaction (state change) to a button press arrives within this
@@ -92,6 +95,7 @@ public static class ReplayEvents
 
         var markers = new List<Marker>();
         int lastState = -1;
+        int lastEStop = 0;   // the panel writes the real button position on connect (decision 19): eStop = 0 then is not a release
         foreach (SignalEvent e in file.signals)
         {
             switch (e.n)
@@ -119,9 +123,12 @@ public static class ReplayEvents
                     break;
                 }
                 case "eStop":
-                    markers.Add(e.v != 0
-                        ? Make(e.t, MarkerKind.EStop, "E-STOP", "E-stop: power off at once, belt and valve stop")
-                        : Make(e.t, MarkerKind.EStop, "E-stop released", "E-stop released: still stopped until RESET"));
+                    // Only real changes: found 2026-11-29, the connect write (eStop = 0) made a false "released" marker at 0.4 s.
+                    if (e.v != 0 && lastEStop == 0)
+                        markers.Add(Make(e.t, MarkerKind.EStop, "E-STOP", "E-stop: power off at once, belt and valve stop"));
+                    else if (e.v == 0 && lastEStop != 0)
+                        markers.Add(Make(e.t, MarkerKind.EStop, "E-stop released", "E-stop released: still stopped until RESET"));
+                    lastEStop = e.v;
                     break;
                 case "state":
                     if (e.v == HmiText.Fault && lastState != HmiText.Fault)
@@ -138,9 +145,9 @@ public static class ReplayEvents
         {
             switch (p.n)
             {
-                case "jammed": markers.Add(Make(p.t, MarkerKind.Injection, "Pusher jam", "Injected: pusher rod sticks (PLC not told)", true)); break;
-                case "jamCleared": markers.Add(Make(p.t, MarkerKind.Injection, "Rod freed", "Maintenance frees the rod, spring pulls it home", true)); break;
-                case "denseOn": markers.Add(Make(p.t, MarkerKind.Injection, "Dense infeed", "Injected: boxes fed with no gap")); break;
+                case "jammed": markers.Add(Make(p.t, MarkerKind.Injection, "Pusher jam", "Injected: pusher rod sticks (PLC not told)", CamPusher)); break;
+                case "jamCleared": markers.Add(Make(p.t, MarkerKind.Injection, "Rod freed", "Maintenance frees the rod, spring pulls it home", CamPusher)); break;
+                case "denseOn": markers.Add(Make(p.t, MarkerKind.Injection, "Dense infeed", "Injected: boxes fed with no gap", CamSensors)); break;
                 case "beltCleared": markers.Add(Make(p.t, MarkerKind.Injection, "Belt cleared", "Operator clears the belt")); break;
             }
         }
@@ -176,11 +183,11 @@ public static class ReplayEvents
     // FAULT entry: one short line per fault code (names as in the PLC and HmiText).
     static Marker FaultMarker(float t, int code) => code switch
     {
-        1 => Make(t, MarkerKind.Fault, "FAULT SPACING", "FAULT SPACING: boxes too close, safe stop"),
-        2 => Make(t, MarkerKind.Fault, "FAULT BOX_TOO_LONG", "FAULT BOX_TOO_LONG: photo-eye blocked too long"),
+        1 => Make(t, MarkerKind.Fault, "FAULT SPACING", "FAULT SPACING: boxes too close, safe stop", CamSensors),
+        2 => Make(t, MarkerKind.Fault, "FAULT BOX_TOO_LONG", "FAULT BOX_TOO_LONG: photo-eye blocked too long", CamSensors),
         3 => Make(t, MarkerKind.Fault, "FAULT FIFO_OVERFLOW", "FAULT FIFO_OVERFLOW: too many boxes tracked"),
-        4 => Make(t, MarkerKind.Fault, "FAULT EXTEND_TIMEOUT", "FAULT EXTEND_TIMEOUT: PLC detects the jam itself", true),
-        5 => Make(t, MarkerKind.Fault, "FAULT RETRACT_TIMEOUT", "FAULT RETRACT_TIMEOUT: rod did not return", true),
+        4 => Make(t, MarkerKind.Fault, "FAULT EXTEND_TIMEOUT", "FAULT EXTEND_TIMEOUT: PLC detects the jam itself", CamPusher),
+        5 => Make(t, MarkerKind.Fault, "FAULT RETRACT_TIMEOUT", "FAULT RETRACT_TIMEOUT: rod did not return", CamPusher),
         6 => Make(t, MarkerKind.Fault, "FAULT BOX_MISSING", "FAULT BOX_MISSING: a tracked box never arrived"),
         _ => Make(t, MarkerKind.Fault, "FAULT", "FAULT: machine stopped safely"),
     };
@@ -208,8 +215,60 @@ public static class ReplayEvents
         return value;
     }
 
-    static Marker Make(float t, MarkerKind kind, string title, string caption, bool focusPusher = false) =>
-        new Marker { t = t, kind = kind, title = title, caption = caption, focusPusher = focusPusher };
+    static Marker Make(float t, MarkerKind kind, string title, string caption, string camera = null) =>
+        new Marker { t = t, kind = kind, title = title, caption = caption, camera = camera };
+
+    const float MatchWindow = 1.0f;   // s: a caption entry replaces the marker with its title nearest to t, within this
+
+    // Applies the optional caption file to the automatic markers (decision 67, option B 2026-11-29):
+    //   entry with `match` -> replaces caption / title / camera of the marker with that title nearest to t (within 1 s);
+    //   entry without      -> adds a note marker (kind Info) at t.
+    // Empty fields keep the automatic value; camera "none" removes the camera move. Returns one warning per entry
+    // that could not be applied, so a typo or a re-recorded run never drops a caption silently.
+    public static List<string> ApplyCaptions(List<Marker> markers, CaptionFile file)
+    {
+        var warnings = new List<string>();
+        if (file?.captions == null) return warnings;
+
+        foreach (CaptionEntry c in file.captions)
+        {
+            if (c == null) continue;
+            if (string.IsNullOrEmpty(c.match))
+            {
+                if (string.IsNullOrEmpty(c.caption)) { warnings.Add($"t={c.t:F1}: note without caption, skipped"); continue; }
+                markers.Add(Make(c.t, MarkerKind.Info, string.IsNullOrEmpty(c.title) ? "Note" : c.title, c.caption, CameraOf(c.camera, null)));
+                continue;
+            }
+
+            int best = -1;
+            float bestGap = MatchWindow;
+            for (int i = 0; i < markers.Count; i++)
+            {
+                float gap = Math.Abs(markers[i].t - c.t);
+                if (gap <= bestGap && string.Equals(markers[i].title, c.match, StringComparison.OrdinalIgnoreCase))
+                {
+                    best = i;
+                    bestGap = gap;
+                }
+            }
+            if (best < 0) { warnings.Add($"t={c.t:F1}: no marker \"{c.match}\" within {MatchWindow:F0} s, skipped"); continue; }
+
+            Marker m = markers[best];
+            if (!string.IsNullOrEmpty(c.caption)) m.caption = c.caption;
+            if (!string.IsNullOrEmpty(c.title)) m.title = c.title;
+            m.camera = CameraOf(c.camera, m.camera);
+            markers[best] = m;   // struct: write the changed copy back
+        }
+
+        markers.Sort((a, b) => a.t.CompareTo(b.t));
+        return warnings;
+    }
+
+    // Camera field of a caption entry: empty = keep the current value, "none" = no camera move, else a preset name.
+    static string CameraOf(string entry, string current) =>
+        string.IsNullOrEmpty(entry) ? current
+        : string.Equals(entry, "none", StringComparison.OrdinalIgnoreCase) ? null
+        : entry;
 
     // Wall-clock time of t = 0. If the header time cannot be read, the lines show the run time from 00:00:00.
     static DateTime StartClock(string recordedAt, float duration)
