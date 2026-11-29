@@ -21,6 +21,8 @@ public class OrbitCamera : MonoBehaviour
     [SerializeField] float minPitch = 5f, maxPitch = 85f;
     [SerializeField] float fallbackDistance = 4f;      // pivot distance when the view ray hits nothing
     [SerializeField] float transitionSeconds = 0.6f;
+    [SerializeField] float panMargin = 1f;             // m the pivot may go beyond the machine footprint
+    [SerializeField] float maxPivotHeight = 2.5f;      // m above the floor; the pivot never goes below the floor
 
     struct View
     {
@@ -33,6 +35,8 @@ public class OrbitCamera : MonoBehaviour
     float transitionT = 1f;          // 1 = no preset flight running
     bool orbiting, panning;
     float lastPinch;
+    Bounds panArea;                  // the box the pivot must stay in while the viewer pans
+    bool hasPanArea;
 
     // Index of the preset the camera shows (-1 after the viewer moved it by hand). Read by ReplayUI.
     public int ActivePreset { get; private set; }
@@ -77,6 +81,30 @@ public class OrbitCamera : MonoBehaviour
             foreach (Transform t in presets) if (t != null) presetViews.Add(ViewFrom(t));
         current = presetViews[0];
         ActivePreset = 0;
+        hasPanArea = MeasurePanArea(out panArea);
+    }
+
+    // Pan limit: the machine's footprint (every renderer of the model the ConveyorBelt belongs to: belt, bins,
+    // control station) plus panMargin around it, from the floor (lowest model point) up to maxPivotHeight.
+    // Measured at start, so it follows the model if the layout changes. Same idea as the floor tool (SceneDressing).
+    bool MeasurePanArea(out Bounds area)
+    {
+        area = default;
+        ConveyorBelt belt = FindAnyObjectByType<ConveyorBelt>();
+        Renderer[] renderers = belt != null ? belt.transform.root.GetComponentsInChildren<Renderer>() : null;
+        if (renderers == null || renderers.Length == 0)
+        {
+            Debug.LogWarning($"{name}: machine not found, panning is not limited.", this);
+            return false;
+        }
+
+        Bounds b = renderers[0].bounds;
+        foreach (Renderer r in renderers) b.Encapsulate(r.bounds);
+        float floorY = b.min.y;
+        Vector3 min = new Vector3(b.min.x - panMargin, floorY, b.min.z - panMargin);
+        Vector3 max = new Vector3(b.max.x + panMargin, floorY + maxPivotHeight, b.max.z + panMargin);
+        area.SetMinMax(min, max);
+        return true;
     }
 
     // Orbit view that matches a camera pose: the pivot is where the view ray hits the machine.
@@ -185,10 +213,13 @@ public class OrbitCamera : MonoBehaviour
         current.pitch = Mathf.Clamp(current.pitch - pixels.y * orbitDegreesPerPixel, minPitch, maxPitch);
     }
 
+    // Moves the pivot in the camera plane, then keeps it inside the pan area: at the edge the camera simply stops
+    // (no drifting off into the fog, no pivot under the floor). Preset flights are not clamped; they look at the machine.
     void Pan(Vector2 pixels)
     {
         Transform t = cam.transform;
         current.pivot -= (t.right * pixels.x + t.up * pixels.y) * (panFactor * current.distance);
+        if (hasPanArea) current.pivot = panArea.ClosestPoint(current.pivot);   // inside: unchanged; outside: nearest point on the box
     }
 
     void Zoom(float direction) =>
