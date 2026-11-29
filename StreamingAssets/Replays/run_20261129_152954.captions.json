@@ -1,0 +1,30 @@
+{
+  "captions": [
+    { "t": 6.0,    "title": "About this replay", "caption": "Recording of a real CODESYS PLC run. Red boxes are pushed off, green boxes pass." },
+    { "t": 12.0,   "title": "How sorting works", "caption": "The colour sensor stores each colour; the PLC pushes when that box reaches the plate." },
+
+    { "t": 18.22,  "match": "STOP", "caption": "STOP with a red box between the sensors: the PLC keeps tracking it." },
+    { "t": 20.80,  "match": "START", "caption": "START: 3 s warning, then the belt runs on from where it stopped." },
+    { "t": 25.2,   "title": "Bug found in simulation", "caption": "Pushed correctly. Early PLC code forgot this box after a STOP: found and fixed here." },
+
+    { "t": 36.10,  "match": "E-STOP", "caption": "E-stop just as a push starts: power off, valve closes, the box is remembered." },
+    { "t": 49.0,   "title": "Bug found in simulation", "caption": "The push repeats. Early PLC code forgot the box after an E-stop: found and fixed here." },
+
+    { "t": 58.66,  "match": "Dense infeed", "caption": "Injected fault: boxes fed with no gap, so they touch." },
+    { "t": 64.31,  "match": "FAULT BOX_TOO_LONG", "caption": "FAULT BOX_TOO_LONG: the photo-eye sees one long object. The belt stops safely." },
+    { "t": 68.46,  "match": "Belt cleared", "caption": "Operator clears the belt. RESET is accepted only with the photo-eye free." },
+    { "t": 73.45,  "match": "RESET", "caption": "RESET accepted: tracking cleared; leftover boxes would be pushed." },
+
+    { "t": 80.0,   "title": "Normal sorting", "caption": "Back to normal sorting.", "camera": "Overview" },
+    { "t": 92.0,   "title": "Architecture", "caption": "All machine logic runs in the PLC. Unity only simulates the sensors and actuators." },
+
+    { "t": 113.72, "match": "Pusher jam", "caption": "Injected fault: the pusher rod sticks. The PLC is not told." },
+    { "t": 115.45, "match": "FAULT EXTEND_TIMEOUT", "caption": "FAULT EXTEND_TIMEOUT: rod not out within 2 s. The PLC closes the valve." },
+    { "t": 118.46, "match": "Rod freed", "caption": "Rod freed. RESET is accepted only with the rod back home." },
+    { "t": 121.01, "match": "RESET", "caption": "RESET accepted: tracking kept after a cylinder fault." },
+    { "t": 127.6,  "title": "Bug found by this recorder", "caption": "The push repeats and the boxes behind keep their colours (a bug this recorder found, fixed)." },
+
+    { "t": 135.0,  "title": "Result", "caption": "Every box that reached a bin was sorted correctly.", "camera": "Overview" },
+    { "t": 148.0,  "title": "More", "caption": "The bugs found this way, before any hardware existed, are listed in the project README." }
+  ]
+}
