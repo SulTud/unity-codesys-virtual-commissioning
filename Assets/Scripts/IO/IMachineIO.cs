@@ -13,7 +13,7 @@ public interface IMachineIO
     bool PusherExtend { get; }
     int CountPassed { get; }
     int CountPushed { get; }
-    int FaultCode { get; }                  // E_FaultCode in the PLC: 0 = none, 1..3 = reason; -1 = unknown
+    int FaultCode { get; }                  // E_FaultCode in the PLC: 0 = none, 1..6 = reason; -1 = unknown
 
     // True while signals can really reach the PLC. Lets the panel send its button positions on connect.
     bool IsConnected { get; }
