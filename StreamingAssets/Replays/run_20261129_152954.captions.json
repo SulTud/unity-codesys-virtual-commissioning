@@ -5,7 +5,7 @@
 
     { "t": 18.22,  "match": "STOP", "caption": "STOP with a red box between the sensors: the PLC keeps tracking it." },
     { "t": 20.80,  "match": "START", "caption": "START: 3 s warning, then the belt runs on from where it stopped." },
-    { "t": 25.2,   "title": "Bug found in simulation", "caption": "Pushed correctly. Early PLC code forgot this box after a STOP: found and fixed here." },
+    { "t": 25.2,   "title": "Tracking through a STOP", "caption": "Pushed correctly: the PLC tracks belt travel, so the time at standstill does not count." },
 
     { "t": 36.10,  "match": "E-STOP", "caption": "E-stop just as a push starts: power off, valve closes, the box is remembered." },
     { "t": 49.0,   "title": "Bug found in simulation", "caption": "The push repeats. Early PLC code forgot the box after an E-stop: found and fixed here." },
