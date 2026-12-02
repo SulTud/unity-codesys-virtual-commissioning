@@ -2,11 +2,11 @@
 
 A real PLC program (CODESYS, IEC 61131-3 Structured Text) drives a Unity 3D plant model over encrypted OPC UA.
 The PLC was commissioned against the simulation before any hardware existed: **6 PLC logic defects and 4 commissioning
-issues were found in simulation, and every PLC defect was reproduced by a failing test before it was fixed.**
+issues were found and fixed, and every PLC defect was reproduced by a failing test before it was fixed.**
 
 - **Watch the replay in your browser:** https://sultud.github.io/unity-codesys-virtual-commissioning/
   (a recording of a real PLC run, not a live PLC; best viewed on desktop)
-- **Video (60-90 s):** coming soon
+- **Video (about 1 min):** [watch on LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7533795541286019072/)
 - **Details:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (design), [docs/TEST_PLAN.md](docs/TEST_PLAN.md) (test evidence and findings log)
 
 ## What it is
@@ -16,7 +16,7 @@ issues were found in simulation, and every PLC defect was reproduced by a failin
 | Controller | CODESYS V3.5 SP22, CODESYS Control Win V3 x64 (soft PLC), Structured Text | **All machine logic:** state machine, box tracking, sorting, fault detection, interlocks |
 | Plant model | Unity 6 (URP), C# | The "factory": belt physics, sensors, pneumatic pusher, operator panel, HMI. No machine logic |
 | Communication | OPC UA (CODESYS server, OPC Foundation .NET client) | Basic256Sha256, Sign & Encrypt, user login, mutual certificate trust |
-| Automated tests | Python, asyncua, pytest | 31 black-box tests against the real PLC (the script plays the plant) |
+| Automated tests | Python, asyncua, pytest | 31 black-box tests against the running PLC (CODESYS soft PLC; the script plays the plant) |
 | Web replay | Unity Web build | Plays back a recorded PLC run through the same scene scripts |
 
 The rule that makes it virtual commissioning: **Unity contains no state machines, timers or interlocks.** It only shows
@@ -173,7 +173,7 @@ the belt (a desync that would have looked like a PLC bug).
 ## Automated tests
 
 31 black-box tests in `tests/` (Python, asyncua, pytest). The test script plays the plant (sensors, reed switches, a
-simulated cylinder and a belt clock) against the real PLC, using only the 17 external signals that Unity uses.
+simulated cylinder and a belt clock) against the running PLC, using only the 17 external signals that Unity uses.
 
 | File | Covers |
 |---|---|
